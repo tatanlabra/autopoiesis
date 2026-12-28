@@ -1,0 +1,61 @@
+{
+  "_comment": "Portable PostToolUse telemetry hook template for Claude Code, Codex CLI, and Gemini/Antigravity. Replace <REPO_ROOT> with your absolute checkout path. Set PENTA_SAFE_REPO_BUCKETS to a comma-separated list of non-sensitive repo names you allow in telemetry (everything else is hashed opaquely).",
+  "gemini_antigravity_hooks_json": {
+    "penta-telemetry": {
+      "PostToolUse": [
+        {
+          "matcher": ".*",
+          "hooks": [
+            {
+              "type": "command",
+              "command": "PENTA_SAFE_REPO_BUCKETS=penta-agent,demo-app python3 <REPO_ROOT>/scripts/record_tool_telemetry.py --agent agy --root <REPO_ROOT>",
+              "timeout": 5
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "codex_hooks_json": {
+    "hooks": {
+      "PostToolUse": [
+        {
+          "matcher": ".*",
+          "hooks": [
+            {
+              "type": "command",
+              "command": "PENTA_SAFE_REPO_BUCKETS=penta-agent,demo-app python3 <REPO_ROOT>/scripts/record_tool_telemetry.py --agent codex --root <REPO_ROOT>",
+              "timeout": 5
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "claude_code_settings_hooks": {
+    "PostToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "PENTA_SAFE_REPO_BUCKETS=penta-agent,demo-app python3 <REPO_ROOT>/scripts/record_tool_telemetry.py --agent claude --root <REPO_ROOT>",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "PENTA_SAFE_REPO_BUCKETS=penta-agent,demo-app python3 <REPO_ROOT>/scripts/record_tool_telemetry.py --agent claude --root <REPO_ROOT>",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

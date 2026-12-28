@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "article": "Multi-agent work in three spoonfuls (Part V): autopoiesis under quotas, traceable memory, and migrations on trial",
+  "privacy_note": "Anonymized numeric benchmark vectors only. Zero session transcripts, zero query strings, zero paths, zero private project identifiers.",
+  "bootstrap_config": {
+    "draws": 4000,
+    "seed": 42,
+    "alpha": 0.05
+  },
+  "capa3_run3_idle_warm": {
+    "recorded_at": "2026-12-28T00:51:46Z",
+    "host_idle": true,
+    "load_avg_range": [1.40, 1.59],
+    "corpus_gb": 7.64,
+    "sessions_count": 3702,
+    "pairs": [
+      {"query_id": "q01", "py_ms": 6920.89, "rust_ms": 2963.74, "exact_parity": true},
+      {"query_id": "q02", "py_ms": 6173.22, "rust_ms": 2759.92, "exact_parity": true},
+      {"query_id": "q03", "py_ms": 6031.52, "rust_ms": 3325.06, "exact_parity": true},
+      {"query_id": "q04", "py_ms": 5011.00, "rust_ms": 2571.85, "exact_parity": true},
+      {"query_id": "q05", "py_ms": 5425.53, "rust_ms": 2604.66, "exact_parity": true},
+      {"query_id": "q06", "py_ms": 6379.90, "rust_ms": 3383.94, "exact_parity": true},
+      {"query_id": "q07", "py_ms": 4714.45, "rust_ms": 2822.02, "exact_parity": true},
+      {"query_id": "q08", "py_ms": 5912.77, "rust_ms": 2592.45, "exact_parity": true},
+      {"query_id": "q09", "py_ms": 8307.54, "rust_ms": 4661.66, "exact_parity": true},
+      {"query_id": "q10", "py_ms": 1954.71, "rust_ms": 1408.38, "exact_parity": true}
+    ],
+    "published_expectations": {
+      "py_median_ms": 5972.15,
+      "py_median_ci95_ms": [5011.00, 6547.06],
+      "rust_median_ms": 2790.97,
+      "rust_median_ci95_ms": [2588.26, 3325.06],
+      "delta_median_ms": 2908.41,
+      "delta_median_ci95_ms": [2356.64, 3483.10],
+      "median_speedup": 1.92,
+      "speedup_ci95": [1.78, 2.24],
+      "wins_rust_faster": 10,
+      "sign_test_p_value": 0.001953,
+      "expected_watch_status": "rollback_candidate"
+    }
+  },
+  "capa3_four_regimes_summary": [
+    {"run": 1, "regime": "cold_disk_moderate_load", "median_speedup": 3.12, "ci95": [2.64, 3.78]},
+    {"run": 2, "regime": "warm_disk_medium_load_5.1", "median_speedup": 2.01, "ci95": [1.77, 2.27]},
+    {"run": 3, "regime": "warm_disk_true_idle_1.40_1.59", "median_speedup": 1.92, "ci95": [1.78, 2.24]},
+    {"run": 4, "regime": "saturated_host_load_12", "median_speedup": 1.88, "ci95": [1.62, 2.15]}
+  ],
+  "gold_v5_abstention": {
+    "negative_queries": 15,
+    "negative_abstentions": 15,
+    "published_wilson_ci95": [0.7961, 1.0000]
+  },
+  "capa1_idle_published_summary": {
+    "n_calls": 156,
+    "n_clusters": 52,
+    "steady_n": 155,
+    "uncached_steady_wall_ms": 90.3,
+    "uncached_steady_wall_ci95_ms": [88.7, 91.9],
+    "cached_steady_wall_ms": 67.4,
+    "cached_steady_wall_ci95_ms": [64.2, 70.5],
+    "uncached_rag_rows_p50_ms": 26.4,
+    "uncached_rag_rows_ci95_ms": [26.2, 26.8],
+    "cached_rag_rows_p50_ms": 2.4,
+    "cached_rag_rows_ci95_ms": [2.33, 2.46]
+  }
+}

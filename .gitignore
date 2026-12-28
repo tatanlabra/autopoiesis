@@ -3,10 +3,10 @@
 _handoff/
 handoffs/
 artifacts/
-memory/*.jsonl
-memory/*.yaml
-memory/*.sqlite
-memory/qdrant_storage/
+memory/*
+!memory/README.md
+*.duckdb
+tools/layer3-fastscan/target/
 
 # Local credentials and private config
 .env

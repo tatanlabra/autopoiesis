@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-27",
+  "principle": "Toda migracion u optimizacion es una hipotesis viva sujeta a medicion longitudinal con IC 95% y revision periodica; ninguna se declara permanente sin revalidacion bajo carga real y presion de cuotas.",
+  "migrations": [
+    {
+      "id": "capa1_stat_revalidated_cache",
+      "title": "Cache indexado Capa 1 con revalidacion stat por fuente (0-cuota)",
+      "introduced_at": "2026-12-27",
+      "category": "zero_quota_performance",
+      "quota_driver": "Evita llamadas repetidas a modelos y lecturas redundantes de 1.970+ contextos activos en cada turno.",
+      "review_every_days": 14,
+      "metric_family": "capa1",
+      "thresholds": {
+        "max_rag_rows_p50_ms": 10.0,
+        "max_rag_rows_ci95_high_ms": 15.0,
+        "max_steady_wall_idle_ms": 100.0
+      },
+      "rollback_condition": "Falla en test_rag_cache_revalidates_modified_source_within_ttl, regresion en gold v5 (delta != 0) o p50 > 15 ms en reposo.",
+      "rollback_command": "PENTA_AGENT_DISABLE_RAG_CACHE=1 (o revert de experiencia en scripts/experience_memory.py)"
+    },
+    {
+      "id": "capa3_rust_fastscan",
+      "title": "Migracion selectiva a Rust (layer3-fastscan) sobre sesiones verbatim",
+      "introduced_at": "2026-12-27",
+      "category": "selective_migration",
+      "quota_driver": "Permite inspeccionar 7,64 GB de historial local con 0 tokens antes de gastar ventana de contexto o cuota externa.",
+      "review_every_days": 14,
+      "metric_family": "capa3",
+      "thresholds": {
+        "require_exact_parity": true,
+        "min_median_speedup_idle": 3.0,
+        "min_ci95_low_speedup_idle": 2.5,
+        "rollback_if_speedup_idle_below": 2.0
+      },
+      "rollback_condition": "Cualquier divergencia de paridad exacta frente a Python o aceleracion mediana < 2,0x en reposo real (host_idle=true).",
+      "rollback_command": "PENTA_LAYER3_RUST_BIN=off (fallback inmediato a motor Python puro)"
+    },
+    {
+      "id": "quota_driven_trident_rotation",
+      "title": "Rotacion y promocion de alternativas guiada por logica de cuotas (Claude / Codex / Gemini + 0-cuota)",
+      "introduced_at": "2026-12-27",
+      "category": "quota_governance",
+      "quota_driver": "Las cuotas finitas (ventanas de 5 h y 7 d) fuerzan a probar alternativas locales y rotar revisores entre proveedores disponibles sin detener el aprendizaje.",
+      "review_every_days": 7,
+      "metric_family": "quota",
+      "thresholds": {
+        "min_available_providers": 1
+      },
+      "rollback_condition": "Deriva entre quota_status.sh y routing real o consumo externo sin preflight.",
+      "rollback_command": "Desactivar --csi-external y volver a modo 0-cuota estricto (--no-external)"
+    },
+    {
+      "id": "s14_memory_panel_2pass",
+      "title": "Lazo 1 de memoria (S14): 2a pasada ciega + extractos saneados",
+      "introduced_at": "2026-12-27",
+      "category": "autopoiesis_loop",
+      "quota_driver": "Reduce relectura de sesiones largas y errores repetidos sin requerir intervencion humana en cada turno.",
+      "review_every_days": 7,
+      "maturity_gate_until": "2027-01-04",
+      "metric_family": "loop_governance",
+      "thresholds": {
+        "require_zero_sensitive_leaks": true
+      },
+      "rollback_condition": "Una fuga de texto sensible en extractos o una regresion en gold v5 atribuible a una promocion S14.",
+      "rollback_command": "Revocar batch en experience-events.jsonl (context_revocation) y volver a revision manual"
+    },
+    {
+      "id": "csi_v2_atif_carril_b",
+      "title": "Lazo 2 de skills (CSI v2): pruebas ATIF rojo->verde + Carril B con rollback",
+      "introduced_at": "2026-12-27",
+      "category": "autopoiesis_loop",
+      "quota_driver": "Convierte fallos repetidos de herramientas en parches verificables solo cuando hay presupuesto sano de cuotas (<60% semanal).",
+      "review_every_days": 7,
+      "metric_family": "loop_governance",
+      "thresholds": {
+        "require_zero_carril_b_regressions": true
+      },
+      "rollback_condition": "Un parche promovido en Carril B rompe un invariante o falla su rollback en 1 paso.",
+      "rollback_command": "Aplicar recibo de rollback del parche y retirar --csi-external / PENTA_CSI_AUTOPROMOTE_CARRIL_B"
+    }
+  ]
+}
