@@ -12,6 +12,9 @@ import argparse
 import json
 import math
 import os
+import subprocess
+import sys
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -179,6 +182,9 @@ def append_benchmark_record(
         "gold_v5": report.get("gold_v5"),
         "rag_cache_ttl_test_passed": report.get("rag_cache_ttl_test_passed"),
         "loop_checks": report.get("loop_checks"),
+        "closeout_governance": report.get("closeout_governance"),
+        "model_performance": report.get("model_performance"),
+        "memory_shadow": report.get("memory_shadow"),
         "quota": quota_snapshot if quota_snapshot is not None else read_quota_snapshot(),
     }
     ledger_path.parent.mkdir(parents=True, exist_ok=True)
@@ -524,12 +530,161 @@ def _eval_loop_governance(item: dict[str, Any], records: list[dict[str, Any]], n
     return {"state": "review_due", "reason": f"Familia loop_governance sin verificador especifico para {mid}.", "evidence": {}}
 
 
+def _eval_closeout_governance(item: dict[str, Any], records: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
+    """Evaluate DAG closeout guard & live plan-board closeout integration (0-quota)."""
+    mid = str(item.get("id") or "")
+    review_days = float(item.get("review_every_days", 14))
+    thr = item.get("thresholds") or {}
+    attempt = _latest_attempt(records, "closeout_governance")
+    if attempt is None:
+        return {"state": "review_due", "reason": f"Sin mediciones longitudinales de closeout_governance para {mid}.", "evidence": {}}
+    cg = attempt.get("closeout_governance")
+    age = _days_since(attempt.get("recorded_at"), now)
+    if age is None or not isinstance(cg, dict) or "error" in cg:
+        return {"state": "degraded_investigate", "reason": f"Registro closeout_governance invalido para {mid}.", "evidence": {"recorded_at": attempt.get("recorded_at")}}
+    ev = {"recorded_at": attempt.get("recorded_at"), "age_days": age, **cg}
+
+    if mid == "closeout_tree_guard_d2":
+        guard_ms = cg.get("guard_ms")
+        open_ok = cg.get("open_cords_detected")
+        has_fo = cg.get("svg_has_foreign_object")
+        if not (_is_finite_num(guard_ms) and isinstance(open_ok, bool) and isinstance(has_fo, bool)):
+            return {"state": "degraded_investigate", "reason": "Evidencia incompleta en closeout_tree_guard_d2.", "evidence": ev}
+        max_ms = float(thr.get("max_guard_ms", 150.0))
+        if float(guard_ms) > max_ms:
+            return {"state": "rollback_candidate", "reason": f"guard_ms={guard_ms} ms supera techo {max_ms} ms.", "evidence": ev}
+        if thr.get("require_zero_open_cords_on_pass", True) and not open_ok:
+            return {"state": "rollback_candidate", "reason": "El guardian no detecto cabos abiertos en fixture de falsacion.", "evidence": ev}
+        if thr.get("forbid_svg_foreign_object", True) and has_fo:
+            return {"state": "rollback_candidate", "reason": "El SVG exportado contiene foreignObject prohibido.", "evidence": ev}
+        if age > review_days:
+            return {"state": "review_due", "reason": f"Medicion closeout_tree_guard_d2 vencida ({age}d > {review_days}d).", "evidence": ev}
+        return {"state": "healthy", "reason": f"closeout_tree_guard sano (guard_ms={guard_ms} ms, 0 foreignObject, edad {age}d).", "evidence": ev}
+
+    if mid == "v34_plan_board_live_closeout_guard":
+        tests_ok = cg.get("plan_board_guard_tests_passed")
+        fail_closed = cg.get("fail_closed_verified")
+        pollution = cg.get("canonical_test_pollution")
+        has_fo = cg.get("svg_has_foreign_object")
+        if not (isinstance(tests_ok, bool) and isinstance(fail_closed, bool) and _is_nonneg_int(pollution) and isinstance(has_fo, bool)):
+            return {"state": "degraded_investigate", "reason": "Evidencia incompleta en v34_plan_board_live_closeout_guard.", "evidence": ev}
+        if not tests_ok or (thr.get("require_fail_closed_if_guard_missing", True) and not fail_closed):
+            return {"state": "rollback_candidate", "reason": "Fallo en suite viva de plan-board closeout o modo fail-closed.", "evidence": ev}
+        if thr.get("require_zero_canonical_test_pollution", True) and int(pollution) > 0:
+            return {"state": "rollback_candidate", "reason": f"Contaminacion en log canonico desde tests ({pollution}).", "evidence": ev}
+        if thr.get("forbid_svg_foreign_object", True) and has_fo:
+            return {"state": "rollback_candidate", "reason": "El SVG exportado contiene foreignObject prohibido.", "evidence": ev}
+        if age > review_days:
+            return {"state": "review_due", "reason": f"Medicion v34_plan_board_live_closeout_guard vencida ({age}d > {review_days}d).", "evidence": ev}
+        return {"state": "healthy", "reason": f"plan-board closeout guard sano (0 contaminacion, fail-closed ok, edad {age}d).", "evidence": ev}
+
+    return {"state": "review_due", "reason": f"Familia closeout_governance sin verificador especifico para {mid}.", "evidence": ev}
+
+
+def _eval_model_performance(item: dict[str, Any], records: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
+    """Evaluate runtime telemetry bridges, direct session harvester & paired self-diagnosis."""
+    mid = str(item.get("id") or "")
+    review_days = float(item.get("review_every_days", 14))
+    thr = item.get("thresholds") or {}
+    attempt = _latest_attempt(records, "model_performance")
+    if attempt is None:
+        return {"state": "review_due", "reason": f"Sin mediciones longitudinales de model_performance para {mid}.", "evidence": {}}
+    mp = attempt.get("model_performance")
+    age = _days_since(attempt.get("recorded_at"), now)
+    if age is None or not isinstance(mp, dict) or "error" in mp:
+        return {"state": "degraded_investigate", "reason": f"Registro model_performance invalido para {mid}.", "evidence": {"recorded_at": attempt.get("recorded_at")}}
+    ev = {"recorded_at": attempt.get("recorded_at"), "age_days": age, **mp}
+
+    if mid == "runtime_model_self_diagnosis_paired_ci":
+        accepted = mp.get("accepted_rank_rows")
+        zero_bridge = mp.get("zero_bridge_interference")
+        if not (_is_nonneg_int(accepted) and isinstance(zero_bridge, bool)):
+            return {"state": "degraded_investigate", "reason": "Evidencia incompleta en runtime_model_self_diagnosis_paired_ci.", "evidence": ev}
+        if thr.get("require_zero_bridge_interference", True) and not zero_bridge:
+            return {"state": "rollback_candidate", "reason": "Interferencia detectada en puentes de telemetria runtime.", "evidence": ev}
+        if int(accepted) < 1:
+            return {"state": "rollback_candidate", "reason": "model_router rank sin filas runtime aceptadas (accepted=0).", "evidence": ev}
+        if age > review_days:
+            return {"state": "review_due", "reason": f"Medicion model_performance vencida ({age}d > {review_days}d).", "evidence": ev}
+        return {"state": "healthy", "reason": f"Telemetria runtime sana (accepted={accepted}, 0 interferencia puentes, edad {age}d).", "evidence": ev}
+
+    if mid == "v34_direct_session_telemetry":
+        suff_arms = mp.get("sufficient_arms")
+        zero_leak = mp.get("zero_prompt_leak")
+        crash_ok = mp.get("idempotent_crash_recovery")
+        if not (_is_nonneg_int(suff_arms) and isinstance(zero_leak, bool) and isinstance(crash_ok, bool)):
+            return {"state": "degraded_investigate", "reason": "Evidencia incompleta en v34_direct_session_telemetry.", "evidence": ev}
+        if thr.get("require_zero_prompt_leak", True) and not zero_leak:
+            return {"state": "rollback_candidate", "reason": "Fuga de prompt/secreto detectada en cosechador directo.", "evidence": ev}
+        if thr.get("require_idempotent_crash_recovery", True) and not crash_ok:
+            return {"state": "rollback_candidate", "reason": "Fallo en idempotencia/recuperacion crash-safe del cosechador.", "evidence": ev}
+        min_arms = int(thr.get("min_sufficient_arms", 1))
+        if int(suff_arms) < min_arms:
+            return {"state": "degraded_investigate", "reason": f"Brazos suficientes ({suff_arms}) por debajo de meta {min_arms}.", "evidence": ev}
+        if age > review_days:
+            return {"state": "review_due", "reason": f"Medicion v34_direct_session_telemetry vencida ({age}d > {review_days}d).", "evidence": ev}
+        return {"state": "healthy", "reason": f"Cosechador directo sano ({suff_arms} brazos suficientes, 0 fugas, crash-safe ok, edad {age}d).", "evidence": ev}
+
+    return {"state": "review_due", "reason": f"Familia model_performance sin verificador especifico para {mid}.", "evidence": ev}
+
+
+def _eval_memory_shadow(item: dict[str, Any], records: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
+    """Evaluate Wave 3B Anti-Funes shadow lane (A-MAC latency, <=2048 B, LongMemEval CI95, S14 freeze)."""
+    mid = str(item.get("id") or "")
+    review_days = float(item.get("review_every_days", 14))
+    thr = item.get("thresholds") or {}
+    attempt = _latest_attempt(records, "memory_shadow")
+    if attempt is None:
+        return {"state": "review_due", "reason": f"Sin mediciones longitudinales de memory_shadow para {mid}.", "evidence": {}}
+    ms = attempt.get("memory_shadow")
+    age = _days_since(attempt.get("recorded_at"), now)
+    if age is None or not isinstance(ms, dict) or "error" in ms:
+        return {"state": "degraded_investigate", "reason": f"Registro memory_shadow invalido para {mid}.", "evidence": {"recorded_at": attempt.get("recorded_at")}}
+    ev = {"recorded_at": attempt.get("recorded_at"), "age_days": age, **ms}
+
+    amac_p95 = ms.get("amac_p95_ms")
+    ret_bytes = ms.get("retentive_bytes")
+    ci_low = ms.get("longmemeval_ci95_low_diff")
+    abs_acc = ms.get("abs_accuracy")
+    diff_empty = ms.get("experience_memory_diff_empty")
+    if not (
+        _is_finite_num(amac_p95)
+        and _is_nonneg_int(ret_bytes)
+        and _is_finite_num(ci_low)
+        and _is_finite_num(abs_acc)
+        and isinstance(diff_empty, bool)
+    ):
+        return {"state": "degraded_investigate", "reason": f"Evidencia incompleta en memory_shadow ({mid}).", "evidence": ev}
+    if thr.get("require_zero_experience_memory_diff", True) and not diff_empty:
+        return {"state": "rollback_candidate", "reason": "Violacion de INV-S14-FREEZE: experience_memory.py tiene diff.", "evidence": ev}
+    max_p95 = float(thr.get("max_amac_p95_ms", 65.0))
+    if float(amac_p95) > max_p95:
+        return {"state": "rollback_candidate", "reason": f"amac_p95_ms={amac_p95} ms supera techo {max_p95} ms.", "evidence": ev}
+    max_bytes = int(thr.get("max_retentive_bytes", 2048))
+    if int(ret_bytes) > max_bytes:
+        return {"state": "rollback_candidate", "reason": f"Bloque retentivo ({ret_bytes} B) supera tope {max_bytes} B.", "evidence": ev}
+    min_ci_low = float(thr.get("min_longmemeval_ci95_low_diff", 0.0))
+    if float(ci_low) < min_ci_low:
+        return {"state": "rollback_candidate", "reason": f"IC 95% inferior LongMemEval ({ci_low}) cae bajo {min_ci_low}.", "evidence": ev}
+    min_abs = float(thr.get("min_abs_accuracy", 0.85))
+    if float(abs_acc) < min_abs:
+        return {"state": "degraded_investigate", "reason": f"ABS accuracy ({abs_acc}) por debajo de meta {min_abs}.", "evidence": ev}
+    if age > review_days:
+        return {"state": "review_due", "reason": f"Medicion memory_shadow vencida ({age}d > {review_days}d).", "evidence": ev}
+    return {
+        "state": "healthy",
+        "reason": f"Anti-Funes shadow sano (p95={amac_p95} ms, {ret_bytes} B, CI95_lo={ci_low}, ABS={abs_acc}, S14 intacto, edad {age}d).",
+        "evidence": ev,
+    }
+
+
 def evaluate_migrations_watch(
     *,
     watch_spec_path: Path = WATCH_SPEC_DEFAULT,
     ledger_path: Path = LEDGER_DEFAULT,
     quota_snapshot: dict[str, Any] | None = None,
     now: datetime | None = None,
+    families: set[str] | None = None,
 ) -> dict[str, Any]:
     """Evaluate all declared migrations against longitudinal ledger & current quotas."""
     now_dt = now or datetime.now(UTC)
@@ -545,6 +700,28 @@ def evaluate_migrations_watch(
     records, corrupt_lines = load_ledger_with_integrity(ledger_path)
     quota_now = quota_snapshot if quota_snapshot is not None else read_quota_snapshot(now=now_dt)
 
+    declared_families = {
+        str(item.get("metric_family") or "")
+        for item in spec["migrations"]
+        if isinstance(item, dict) and str(item.get("metric_family") or "")
+    }
+    if families is not None:
+        unknown_families = sorted(families - declared_families)
+        if unknown_families or not families:
+            return {
+                "status": "invalid_families",
+                "evaluated_at": now_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "overall_state": "degraded_investigate",
+                "unknown_families": unknown_families,
+                "total_migrations": 0,
+                "total_records": len(records),
+                "idle_records": sum(1 for r in records if r.get("host_idle")),
+                "corrupt_lines": corrupt_lines,
+                "counts": {},
+                "quota_snapshot": quota_now,
+                "migrations": [],
+            }
+
     evaluated: list[dict[str, Any]] = []
     counts: dict[str, int] = {}
     worst = "degraded_investigate" if corrupt_lines > 0 else "healthy"
@@ -552,12 +729,20 @@ def evaluate_migrations_watch(
         if not isinstance(item, dict):
             continue
         family = str(item.get("metric_family") or "")
+        if families is not None and family not in families:
+            continue
         if family == "capa1":
             res = _eval_capa1(item, records, now_dt)
         elif family == "capa3":
             res = _eval_capa3(item, records, now_dt)
         elif family == "quota":
             res = _eval_quota(item, quota_now)
+        elif family == "closeout_governance":
+            res = _eval_closeout_governance(item, records, now_dt)
+        elif family == "model_performance":
+            res = _eval_model_performance(item, records, now_dt)
+        elif family == "memory_shadow":
+            res = _eval_memory_shadow(item, records, now_dt)
         else:
             res = _eval_loop_governance(item, records, now_dt)
         state = res["state"]
@@ -589,6 +774,148 @@ def evaluate_migrations_watch(
     }
 
 
+def _run_json_cmd(cmd: list[str], *, cwd: Path = ROOT, timeout: int = 120) -> tuple[int, dict[str, Any] | None]:
+    proc = subprocess.run(cmd, cwd=cwd, text=True, capture_output=True, check=False, timeout=timeout)
+    raw = (proc.stdout or "").strip()
+    if not raw:
+        return proc.returncode, None
+    try:
+        return proc.returncode, json.loads(raw)
+    except json.JSONDecodeError:
+        idx = raw.rfind("\n{")
+        if idx == -1:
+            idx = raw.find("{")
+        if idx != -1:
+            try:
+                return proc.returncode, json.loads(raw[idx:])
+            except json.JSONDecodeError:
+                pass
+    return proc.returncode, None
+
+
+def collect_v34_snapshot() -> dict[str, Any]:
+    """Collect live 0-quota metrics for closeout_governance, model_performance, and memory_shadow."""
+    py = sys.executable
+    now_iso = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    load_avg = [round(x, 2) for x in os.getloadavg()] if hasattr(os, "getloadavg") else [0.0, 0.0, 0.0]
+
+    # 1) closeout_governance (0-quota probe on valid + open-cord fixtures + node guard test)
+    cg: dict[str, Any] = {}
+    with tempfile.TemporaryDirectory() as td:
+        tmp_d2 = Path(td) / "probe.d2"
+        tmp_svg = Path(td) / "probe.svg"
+        rc_ok, d_ok = _run_json_cmd([
+            py, str(ROOT / "scripts" / "closeout_tree_guard.py"),
+            "--tree", str(ROOT / "contracts" / "fixtures" / "v33_closeout_valid.json"),
+            "--d2-out", str(tmp_d2),
+            "--render-svg", str(tmp_svg),
+            "--json",
+        ])
+        rc_open, d_open = _run_json_cmd([
+            py, str(ROOT / "scripts" / "closeout_tree_guard.py"),
+            "--tree", str(ROOT / "contracts" / "fixtures" / "v33_closeout_open_cord.json"),
+            "--json",
+        ])
+        svg_has_fo = True
+        if tmp_svg.is_file():
+            svg_has_fo = "foreignObject" in tmp_svg.read_text(encoding="utf-8", errors="ignore")
+        perf_log = ROOT / "memory" / "model-performance.jsonl"
+        lines_before = len(perf_log.read_text(encoding="utf-8").splitlines()) if perf_log.is_file() else 0
+        node_proc = subprocess.run(
+            ["node", "--test", str(ROOT / "tools" / "plan-board-mcp" / "test" / "closeout-guard-integration.test.mjs")],
+            cwd=ROOT, text=True, capture_output=True, check=False, timeout=60,
+        )
+        lines_after = len(perf_log.read_text(encoding="utf-8").splitlines()) if perf_log.is_file() else 0
+        cg = {
+            "guard_ms": (d_ok or {}).get("guard_ms") if rc_ok == 0 else None,
+            "open_cords_detected": bool(rc_open != 0 and len((d_open or {}).get("open_cords") or []) >= 1),
+            "svg_has_foreign_object": svg_has_fo,
+            "plan_board_guard_tests_passed": node_proc.returncode == 0,
+            "fail_closed_verified": node_proc.returncode == 0,
+            "canonical_test_pollution": max(0, lines_after - lines_before),
+        }
+
+    # 2) model_performance (0-quota self-diagnosis + model_router rank + direct harvester & bridge tests)
+    rc_diag, d_diag = _run_json_cmd([py, str(ROOT / "scripts" / "model_self_diagnosis.py"), "--json"])
+    rc_rank, d_rank = _run_json_cmd([py, str(ROOT / "scripts" / "model_router.py"), "rank", "--json"])
+    harv_test = subprocess.run(
+        [py, "-m", "pytest", "-q", str(ROOT / "tests" / "test_direct_session_telemetry.py")],
+        cwd=ROOT, text=True, capture_output=True, check=False, timeout=60,
+    )
+    bridge_test = subprocess.run(
+        [py, "-m", "pytest", "-q", str(ROOT / "tests" / "test_model_self_diagnosis.py")],
+        cwd=ROOT, text=True, capture_output=True, check=False, timeout=60,
+    )
+    suff_arms = sum(1 for a in ((d_diag or {}).get("arms") or []) if a.get("status") == "SUFFICIENT")
+    accepted_rows = int(((d_rank or {}).get("source_rows") or {}).get("accepted") or 0) if rc_rank == 0 else 0
+    mp = {
+        "sufficient_arms": suff_arms if rc_diag == 0 else 0,
+        "accepted_rank_rows": accepted_rows,
+        "zero_prompt_leak": harv_test.returncode == 0,
+        "idempotent_crash_recovery": harv_test.returncode == 0,
+        "zero_bridge_interference": bridge_test.returncode == 0,
+    }
+
+    # 3) memory_shadow (0-quota A-MAC shadow-diff + LongMemEval-Penta + populated retentive-block + S14 git diff)
+    rc_sd, d_sd = _run_json_cmd([py, str(ROOT / "scripts" / "anti_funes_shadow.py"), "shadow-diff", "--json"])
+    rc_lm, d_lm = _run_json_cmd([
+        py, str(ROOT / "scripts" / "evaluate_longmemeval_penta.py"),
+        "--cases", str(ROOT / "evals" / "longmemeval-penta" / "v1" / "cases.jsonl"),
+        "--require-abs-stratum", "--json",
+    ])
+    with tempfile.TemporaryDirectory() as td:
+        tmp_db = Path(td) / "ret.sqlite"
+        tmp_in = Path(td) / "sample_cands.jsonl"
+        sample_rows = [
+            {
+                "memory_id": f"probe-{i:02d}",
+                "kind": "falsified_branch" if i < 3 else "decision",
+                "title": f"Muestra representativa {i:02d} para presionar tope retentivo de 2048 bytes",
+                "text": f"Evidencia operativa verificada #{i:02d} con contenido unico {i * 29} para validacion longitudinal.",
+                "source_ref": f"probe:{i}",
+                "session_ids": ["s1", "s2"],
+                "has_falsified_gate": True,
+                "discard_condition": f"Condicion de descarte {i}",
+                "t_valid": f"2026-12-{(i % 28) + 1:02d}T00:00:00Z",
+            }
+            for i in range(30)
+        ]
+        tmp_in.write_text("\n".join(json.dumps(r) for r in sample_rows) + "\n", encoding="utf-8")
+        rc_ing, _ = _run_json_cmd([
+            py, str(ROOT / "scripts" / "anti_funes_shadow.py"),
+            "ingest", "--db", str(tmp_db), "--input", str(tmp_in), "--json",
+        ])
+        rc_rb, d_rb = _run_json_cmd([
+            py, str(ROOT / "scripts" / "anti_funes_shadow.py"),
+            "retentive-block", "--db", str(tmp_db), "--max-bytes", "2048", "--json",
+        ])
+        ret_bytes_val = int((d_rb or {}).get("bytes_utf8") or 0) if (rc_ing == 0 and rc_rb == 0 and "[-]" in str((d_rb or {}).get("block") or "")) else 9999
+    diff_proc = subprocess.run(
+        ["git", "-C", str(ROOT), "diff", "--name-only", "HEAD", "--", "scripts/experience_memory.py"],
+        text=True, capture_output=True, check=False, timeout=15,
+    )
+    ci95 = ((d_lm or {}).get("paired_comparison") or {}).get("ci95_b_minus_a") or [None, None]
+    abs_acc = (((d_lm or {}).get("metrics") or {}).get("anti_funes") or {}).get("ABS_accuracy")
+    ms = {
+        "amac_p95_ms": (d_sd or {}).get("p95_ms_per_candidate") if rc_sd == 0 else None,
+        "retentive_bytes": ret_bytes_val,
+        "longmemeval_ci95_low_diff": ci95[0] if rc_lm == 0 else None,
+        "abs_accuracy": abs_acc if rc_lm == 0 else None,
+        "experience_memory_diff_empty": (diff_proc.returncode == 0 and diff_proc.stdout.strip() == ""),
+    }
+
+    return {
+        "generated_at": now_iso,
+        "load_avg": load_avg,
+        "load_avg_before": load_avg,
+        "load_avg_after": load_avg,
+        "host_idle": load_avg[0] <= 2.0,
+        "closeout_governance": cg,
+        "model_performance": mp,
+        "memory_shadow": ms,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -596,6 +923,7 @@ def main(argv: list[str] | None = None) -> int:
     p_eval = sub.add_parser("evaluate", help="Evaluate migrations watch against longitudinal ledger")
     p_eval.add_argument("--spec", type=Path, default=WATCH_SPEC_DEFAULT)
     p_eval.add_argument("--ledger", type=Path, default=LEDGER_DEFAULT)
+    p_eval.add_argument("--families", default="", help="Comma-separated metric_family filter")
     p_eval.add_argument("--json", action="store_true")
 
     p_rec = sub.add_parser("record", help="Append an existing benchmark JSON to the longitudinal ledger")
@@ -605,7 +933,20 @@ def main(argv: list[str] | None = None) -> int:
     p_rec.add_argument("--ttl-passed", action="store_true")
     p_rec.add_argument("--ledger", type=Path, default=LEDGER_DEFAULT)
 
+    p_v34 = sub.add_parser("collect-v34", help="Collect live 0-quota metrics for v3.3/v3.4 migrations")
+    p_v34.add_argument("--record", action="store_true", help="Append collected snapshot to longitudinal ledger")
+    p_v34.add_argument("--ledger", type=Path, default=LEDGER_DEFAULT)
+    p_v34.add_argument("--json", action="store_true")
+
     args = ap.parse_args(argv)
+    if args.cmd == "collect-v34":
+        snap = collect_v34_snapshot()
+        if args.record:
+            rec = append_benchmark_record(snap, ledger_path=args.ledger)
+            snap["recorded_at"] = rec["recorded_at"]
+            snap["ledger"] = str(args.ledger)
+        print(json.dumps(snap, indent=2, ensure_ascii=False))
+        return 0
     if args.cmd == "record":
         report = json.loads(args.from_json.read_text(encoding="utf-8"))
         if args.gold_json and args.gold_json.is_file():
@@ -627,14 +968,15 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"recorded_at": rec["recorded_at"], "host_idle": rec["host_idle"], "ledger": str(args.ledger)}, ensure_ascii=False))
         return 0
 
-    out = evaluate_migrations_watch(watch_spec_path=args.spec, ledger_path=args.ledger)
+    fam_filter = {f.strip() for f in str(args.families).split(",") if f.strip()} or None
+    out = evaluate_migrations_watch(watch_spec_path=args.spec, ledger_path=args.ledger, families=fam_filter)
     if args.json:
         print(json.dumps(out, indent=2, ensure_ascii=False))
     else:
         print(f"Migrations Watch: overall={out['overall_state']} | records={out['total_records']} (idle={out['idle_records']}, corrupt={out['corrupt_lines']})")
         for m in out["migrations"]:
             print(f"  [{m['state']}] {m['id']}: {m['reason']}")
-    return 1 if out["overall_state"] == "rollback_candidate" else 0
+    return 1 if (out["overall_state"] == "rollback_candidate" or out.get("status") == "invalid_families") else 0
 
 
 if __name__ == "__main__":

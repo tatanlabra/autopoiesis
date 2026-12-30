@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes to the public companion `tatanlabra/penta-agent` are documented in this file.
+
+## [3.4.0] - 2026-12-30
+
+### Added
+- **Anti-Funes bi-temporal memory engine** (`scripts/anti_funes_shadow.py`): append-only SQLite with valid time (`t_valid`, `t_invalid`) and transaction time (`t_created`, `t_expired`), retroactive transaction corrections (`correct_transaction`), 4-signal `0-LLM` A-MAC admission (`1.83 ms` p95), and hard `<= 2,048 B` UTF-8 retentive project cards.
+- **LongMemEval-Penta v1 benchmark** (`scripts/evaluate_longmemeval_penta.py`, `evals/longmemeval-penta/v1/cases.jsonl`): 48 cases across 8 clusters (`KU`, `ABS`, `MR`) proving `95.83%` vs `39.58%` naive accumulation (`+56.25 pp`, cluster-adjusted 95% CI `[+46.71, +65.79 pp]`, `ABS = 100%`).
+- **Hybrid exact NumPy + SQLite FTS5 + Split-Conformal recall module** (`scripts/recall_fts5_conformal.py`, `tests/test_recall_fts5_conformal.py`): decoupled ranking and finite-sample Bonferroni abstention (gated off pending blind holdout `>= 130 pos + 52 neg`).
+- **Brooks-layer DAG closeout guard** (`scripts/closeout_tree_guard.py`, `tests/test_closeout_tree_guard.py`): `< 1 ms` DAG validator with strict git cleanliness check and `.d2`/`.svg` exporter.
+- **Paired 95% CI model self-diagnosis** (`scripts/model_self_diagnosis.py`, `tests/test_model_self_diagnosis.py`): Wilson CIs, Miller paired clustered SE, FrugalGPT equivalence margin, and atomic `--output` persistence.
+- **Unified Python + Rust superiority suite & demos**: `tests/test_v34_superiority_suite.py`, `examples/demo_v34_autopoiesis_memory.py`, `examples/reproduce_v34_rust_and_memory_benchmarks.py`, and `examples/v34_published_benchmarks.json`.
+- **Professional OSS governance & aesthetics**: `assets/architecture-v34.svg`, `ARCHITECTURE.md`, `CITATION.cff`, `SECURITY.md`, `CONTRIBUTING.md`, `.github/ISSUE_TEMPLATE/bug_report.md`, and `scripts/apply_github_repo_metadata.sh`.
+
+### Changed
+- Upgraded `scripts/autopoiesis_longitudinal.py` and `specs/migrations-watch.json` to evaluate all `10` migrations across `7` families (`closeout_governance`, `model_performance`, `memory_shadow`, plus Part V families) with fail-closed `--families` filtering.
+- Upgraded `scripts/scan_secret_literals.py` and `scripts/redaction_primitives.py` with parallel scanning and single-pass compiled regexes (`11.2x` hardware energy reduction via race-to-idle).
+
+## [3.2.0] - 2026-12-28
+
+### Added
+- Part V runnable companion: 95% CI longitudinal migration watch, sandboxed in-memory DuckDB telemetry, fail-closed `PostToolUse` hooks, Layer 3 verbatim recall + zero-dependency Rust scanner (`tools/layer3-fastscan`), bounded `<= 2 KB` memory cards, and reproducible Part V statistical verifier.
+
+## [3.1.0] - 2026-12-20
+
+### Added
+- Control-plane templates (`AGENTS.md`, `router/*.yaml`, `playbooks/*.md`, `shared-references/*.md`, `skills/*/SKILL.md`, `scripts/agent/agy-bridge`).

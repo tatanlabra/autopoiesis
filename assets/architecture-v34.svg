@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" width="960" height="440" role="img" aria-label="penta-agent v3.4 Anti-Funes Cybernetic Memory and Empirical Verification Architecture">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#172033"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+    </marker>
+  </defs>
+
+  <!-- Outer card -->
+  <rect x="0" y="0" width="960" height="440" rx="16" fill="url(#bgGrad)"/>
+  <rect x="1" y="1" width="958" height="438" rx="15" fill="none" stroke="#334155" stroke-width="1.5"/>
+  <rect x="24" y="18" width="912" height="3" rx="1.5" fill="url(#accentGrad)"/>
+
+  <!-- Header -->
+  <text x="28" y="48" fill="#f8fafc" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="20" font-weight="700">penta-agent v3.4 — Cybernetic Control Plane &amp; Anti-Funes Memory</text>
+  <text x="28" y="68" fill="#94a3b8" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12">Zero-LLM write admission · Append-only bi-temporal SQLite · Bounded &lt;= 2 KB retention · Split-Conformal abstention · 95% CI &amp; RAPL trial gates</text>
+
+  <!-- Plane 1: Trident + Brooks Guards (Top Left) -->
+  <rect x="28" y="88" width="286" height="150" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.4"/>
+  <rect x="28" y="88" width="286" height="28" rx="12" fill="#0c4a6e"/>
+  <rect x="28" y="104" width="286" height="12" fill="#0c4a6e"/>
+  <text x="42" y="107" fill="#e0f2fe" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700">PLANE 1 · EXECUTION &amp; BROOKS GUARDS</text>
+  <text x="42" y="136" fill="#f1f5f9" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600">Agent Trident (Claude / Codex / Gemini)</text>
+  <text x="42" y="154" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">• Role separation + quota-aware routing</text>
+  <text x="42" y="172" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">• Fail-closed hooks (0600, secret &amp; IP scrub)</text>
+  <text x="42" y="190" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">• DAG Closeout Guard (&lt; 1 ms, .d2/.svg)</text>
+  <rect x="42" y="204" width="258" height="22" rx="6" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+  <text x="52" y="219" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">0 tokens on write/guard · fail-closed</text>
+
+  <!-- Plane 2: Anti-Funes Memory (Top Center) -->
+  <rect x="338" y="88" width="292" height="150" rx="12" fill="#1e293b" stroke="#818cf8" stroke-width="1.4"/>
+  <rect x="338" y="88" width="292" height="28" rx="12" fill="#312e81"/>
+  <rect x="338" y="104" width="292" height="12" fill="#312e81"/>
+  <text x="352" y="107" fill="#e0e7ff" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700">PLANE 2 · ANTI-FUNES BI-TEMPORAL CORE</text>
+  <text x="352" y="136" fill="#f1f5f9" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600">Selective Admission + Valid/Tx Time</text>
+  <text x="352" y="154" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">• 4-signal 0-LLM A-MAC gate (1.83 ms p95)</text>
+  <text x="352" y="172" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">• Append-only SQLite: t_valid + t_created</text>
+  <text x="352" y="190" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">• Bounded &lt;= 2,048 B retentive card</text>
+  <rect x="352" y="204" width="264" height="22" rx="6" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+  <text x="362" y="219" fill="#a5b4fc" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">LongMemEval-Penta: 95.8% vs 39.6% (+56.3 pp)</text>
+
+  <!-- Plane 3: Hybrid Recall + Conformal + Rust (Top Right) -->
+  <rect x="654" y="88" width="278" height="150" rx="12" fill="#1e293b" stroke="#34d399" stroke-width="1.4"/>
+  <rect x="654" y="88" width="278" height="28" rx="12" fill="#064e3b"/>
+  <rect x="654" y="104" width="278" height="12" fill="#064e3b"/>
+  <text x="668" y="107" fill="#d1fae5" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700">PLANE 3 · RECALL &amp; ABSTENTION</text>
+  <text x="668" y="136" fill="#f1f5f9" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600">Exact Local Search + Rust Layer 3</text>
+  <text x="668" y="154" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">• Exact NumPy (0.79 ms) + SQLite FTS5 (2.05 ms)</text>
+  <text x="668" y="172" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">• Joint Split-Conformal abstention gate</text>
+  <text x="668" y="190" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">• Verbatim Layer 3 + 0-dep Rust scanner</text>
+  <rect x="668" y="204" width="250" height="22" rx="6" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+  <text x="678" y="219" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5">9.66 ms full local · ABS 100% · 1-flag fallback</text>
+
+  <!-- Connecting arrows top row -->
+  <line x1="314" y1="163" x2="334" y2="163" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="630" y1="163" x2="650" y2="163" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Plane 4: Empirical Second-Order Observation & Rollback (Bottom full width) -->
+  <rect x="28" y="268" width="904" height="148" rx="12" fill="#1e293b" stroke="#f59e0b" stroke-width="1.4"/>
+  <rect x="28" y="268" width="904" height="28" rx="12" fill="#78350f"/>
+  <rect x="28" y="284" width="904" height="12" fill="#78350f"/>
+  <text x="42" y="287" fill="#fef3c7" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700">PLANE 4 · SECOND-ORDER SCIENTIFIC OBSERVATION (MIGRATIONS ON TRIAL, NEVER ON FAITH)</text>
+
+  <!-- 3 sub-cards inside Plane 4 -->
+  <rect x="44" y="308" width="276" height="94" rx="8" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+  <text x="56" y="328" fill="#fbbf24" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700">1. In-Memory DuckDB &amp; Self-Diagnosis</text>
+  <text x="56" y="346" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">• Sandboxed RAM SQL over JSONL + .gz</text>
+  <text x="56" y="363" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">• Wilson + Miller paired clustered 95% CIs</text>
+  <text x="56" y="380" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">• Explicit INSUFFICIENT_SAMPLE abstention</text>
+  <text x="56" y="395" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">query_telemetry.py · model_self_diagnosis.py</text>
+
+  <rect x="342" y="308" width="276" height="94" rx="8" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+  <text x="354" y="328" fill="#34d399" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700">2. Hardware RAPL Two-Level Rule</text>
+  <text x="354" y="346" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">• 13 local components audited end-to-end</text>
+  <text x="354" y="363" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">• Level 1 (Python/Arrow/DuckDB): ~195 Wh/mo</text>
+  <text x="354" y="380" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">• Level 2 (Rust vs opt. Python): 0/4 promoted</text>
+  <text x="354" y="395" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">crossover frontier: +10.9 Wh/mo [8.2, 13.7]</text>
+
+  <rect x="640" y="308" width="276" height="94" rx="8" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+  <text x="652" y="328" fill="#f87171" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700">3. Falsifiable Longitudinal Watch</text>
+  <text x="652" y="346" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">• 10 migrations monitored across 7 families</text>
+  <text x="652" y="363" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">• Auto-flags rollback_candidate (&lt; 2.0x)</text>
+  <text x="652" y="380" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">• Keeps Layer 3 Rust honest (1.92x flagged)</text>
+  <text x="652" y="395" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10">autopoiesis_longitudinal.py · migrations-watch</text>
+
+  <!-- Vertical feedback loop arrows -->
+  <line x1="793" y1="238" x2="793" y2="264" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="484" y1="238" x2="484" y2="264" stroke="#94a3b8" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="171" y1="268" x2="171" y2="242" stroke="#34d399" stroke-width="2" marker-end="url(#arrowGreen)"/>
+</svg>

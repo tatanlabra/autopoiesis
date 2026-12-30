@@ -69,14 +69,14 @@ UNCLOSED_QUOTED_SECRET_RE = re.compile(
     rf'(?i)((?:\\*["\'])?{_SECRET_KEYS_PAT}(?:\\*["\'])?\s*[:=]\s*\\*["\'])[^\r\n]{{6,}}'
 )
 PEM_BLOCK_RE = re.compile(
-    r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----"
+    r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----"
 )
 PEM_TRUNCATED_RE = re.compile(
-    r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----(?:\\n|\s|[A-Za-z0-9+/=])*"
+    r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----(?:\\n|\s|[A-Za-z0-9+/=])*"
 )
 JWT_RE = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b")
 EXTRA_TOKEN_RE = re.compile(
-    r"\b(?:github_pat_[A-Za-z0-9_]{20,}|gh[opusr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|"
+    r"\b(?:github_pat_[A-Za-z0-9_]{20,}|gh[opusr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|"
     r"sk-[A-Za-z0-9_-]{20,}|glpat-[A-Za-z0-9_-]{16,}|xox[baprs]-[A-Za-z0-9-]{10,})\b"
 )
 GLUED_FLAG_SECRET_RE = re.compile(r"(^|[\s\"'])(-(?:p|u))[^\s\"'`]{4,}")
@@ -139,6 +139,11 @@ def redact(value: Any) -> Any:
     if isinstance(value, list):
         return [redact(v) for v in value[:50]]
     text = elide_data_uris(str(value))
+    # redact-tokens-pem: el registro usa esta función, y scan_secret_literals.py reprueba estos
+    # mismos patrones; sin ellos, un comando con una clave de ejemplo dejaba el validador en rojo.
+    text = PEM_BLOCK_RE.sub("[PEM_PRIVATE_KEY_REDACTED]", text)
+    text = PEM_TRUNCATED_RE.sub("[PEM_PRIVATE_KEY_REDACTED]", text)
+    text = EXTRA_TOKEN_RE.sub("[TOKEN_REDACTED]", text)
     text = SECRET_RE.sub(r"\1=[REDACTED]", text)
     text = BEARER_RE.sub("Bearer [REDACTED]", text)
     text = AUTH_RE.sub(r"\1[REDACTED]", text)

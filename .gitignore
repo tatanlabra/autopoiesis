@@ -6,6 +6,9 @@ artifacts/
 memory/*
 !memory/README.md
 *.duckdb
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
 tools/layer3-fastscan/target/
 
 # Local credentials and private config

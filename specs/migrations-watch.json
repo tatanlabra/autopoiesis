@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-27",
+  "updated_at": "2026-12-29",
   "principle": "Toda migracion u optimizacion es una hipotesis viva sujeta a medicion longitudinal con IC 95% y revision periodica; ninguna se declara permanente sin revalidacion bajo carga real y presion de cuotas.",
   "migrations": [
     {
@@ -78,6 +78,90 @@
       },
       "rollback_condition": "Un parche promovido en Carril B rompe un invariante o falla su rollback en 1 paso.",
       "rollback_command": "Aplicar recibo de rollback del parche y retirar --csi-external / PENTA_CSI_AUTOPROMOTE_CARRIL_B"
+    },
+    {
+      "id": "closeout_tree_guard_d2",
+      "title": "Guardian de cierre DAG + diagrama D2/SVG (closeout_tree_guard.py, 0-cuota)",
+      "introduced_at": "2026-12-29",
+      "category": "zero_quota_governance",
+      "quota_driver": "Impide cierres parciales o cabos huerfanos sin gastar tokens LLM ni re-auditorias manuales costosas.",
+      "review_every_days": 14,
+      "metric_family": "closeout_governance",
+      "thresholds": {
+        "max_guard_ms": 150.0,
+        "require_zero_open_cords_on_pass": true,
+        "forbid_svg_foreign_object": true
+      },
+      "rollback_condition": "guard_ms > 150 ms en DAG de 25 nodos, falsos positivos > 5% en cierres legitimos o falla en deteccion de cabos abiertos/ciclos.",
+      "rollback_command": "PENTA_CLOSEOUT_GUARD=off (desactiva bloqueo en 1 paso sin alterar git ni plan-board)"
+    },
+    {
+      "id": "runtime_model_self_diagnosis_paired_ci",
+      "title": "Telemetria runtime en 3 puentes + autodiagnostico pareado-clusterizado (Wilson + Miller 2024 + FrugalGPT)",
+      "introduced_at": "2026-12-29",
+      "category": "model_routing_telemetry",
+      "quota_driver": "Elimina el punto ciego accepted=0 en model_router.py rank y evita pagar esfuerzo/modelos caros sin ventaja estadistica comprobada.",
+      "review_every_days": 14,
+      "metric_family": "model_performance",
+      "thresholds": {
+        "min_samples_per_arm": 10,
+        "min_independent_clusters": 3,
+        "frugalgpt_equivalence_margin": 0.05,
+        "require_zero_bridge_exit_interference": true
+      },
+      "rollback_condition": "Cualquier alteracion de stdout/stderr/exit en agy-bridge, claude_runner o codex_exec_mcp, contaminacion del log por pytest o recomendacion sin muestra suficiente.",
+      "rollback_command": "PENTA_AGENT_DISABLE_PERFORMANCE_WRITE=1 (detiene escrituras runtime en cmd_record y los 3 puentes en 1 paso)"
+    },
+    {
+      "id": "v34_plan_board_live_closeout_guard",
+      "title": "Integracion viva de closeout_tree_guard + .d2/.svg + telemetria en plan-board-mcp/service.mjs (0-cuota)",
+      "introduced_at": "2026-12-29",
+      "category": "zero_quota_governance",
+      "quota_driver": "Bloquea cierres sin verificacion ni closeReason en vivo (incluyendo seed+close), sin añadir latencia al hook PreToolUse.",
+      "review_every_days": 14,
+      "metric_family": "closeout_governance",
+      "thresholds": {
+        "require_fail_closed_if_guard_missing": true,
+        "require_zero_canonical_test_pollution": true,
+        "forbid_svg_foreign_object": true
+      },
+      "rollback_condition": "Rechazo falso en cierres validos con verification/reason/blocker o cualquier escritura desde node --test al log canonico.",
+      "rollback_command": "PENTA_CLOSEOUT_GUARD=off y/o PENTA_AGENT_DISABLE_PERFORMANCE_WRITE=1"
+    },
+    {
+      "id": "v34_direct_session_telemetry",
+      "title": "Cosechador 0-cuota de sesiones directas (Agy/Codex/Claude) con lock + event_id crash-safe",
+      "introduced_at": "2026-12-29",
+      "category": "model_routing_telemetry",
+      "quota_driver": "Alimenta model_self_diagnosis.py (overall=SUFFICIENT) y model_router.py rank (accepted=146) sin gastar tokens ni copiar prompts.",
+      "review_every_days": 14,
+      "metric_family": "model_performance",
+      "thresholds": {
+        "require_zero_prompt_leak": true,
+        "require_idempotent_crash_recovery": true,
+        "min_sufficient_arms": 1
+      },
+      "rollback_condition": "Cualquier fuga de prompt/secreto/ID crudo o duplicacion de eventos ante re-ejecucion o concurrencia.",
+      "rollback_command": "PENTA_AGENT_DISABLE_PERFORMANCE_WRITE=1 (detiene escrituras del cosechador en 1 paso)"
+    },
+    {
+      "id": "v34_ola3b_anti_funes_shadow",
+      "title": "Motor sombra Ola 3B Anti-Funes (A-MAC 0-LLM, SQLite bi-temporal append-only, <=2048 B) + LongMemEval-Penta v1",
+      "introduced_at": "2026-12-29",
+      "category": "autopoiesis_shadow",
+      "quota_driver": "Pre-valida A-MAC (<65 ms), invalidacion bi-temporal (t_valid/t_created) y abstencion negativa (estrato ABS) sin violar INV-S14-FREEZE.",
+      "review_every_days": 14,
+      "maturity_gate_until": "2027-01-04",
+      "metric_family": "memory_shadow",
+      "thresholds": {
+        "max_amac_p95_ms": 65.0,
+        "max_retentive_bytes": 2048,
+        "min_longmemeval_ci95_low_diff": 0.0,
+        "min_abs_accuracy": 0.85,
+        "require_zero_experience_memory_diff": true
+      },
+      "rollback_condition": "Cualquier mutacion prematura a scripts/experience_memory.py antes de 2027-01-04, p95 > 65 ms o caida de IC95 por debajo de 0.",
+      "rollback_command": "Retirar scripts/anti_funes_shadow.py, scripts/evaluate_longmemeval_penta.py y memory/shadow/ (cero impacto en produccion)"
     }
   ]
 }

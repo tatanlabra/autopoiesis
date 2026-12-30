@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "release": "v3.4",
+  "generated_at": "2026-12-30T18:00:00Z",
+  "note": "Anonymized numeric benchmark vectors and empirical verdicts published in 3cucharadas.cl (Part V + Rust/Scientific Memory closure). Contains zero private paths, credentials, hostnames, or user text.",
+  "longmemeval_penta_v1": {
+    "cases_file": "evals/longmemeval-penta/v1/cases.jsonl",
+    "total_cases": 48,
+    "clusters": 8,
+    "strata": {"KU": 16, "ABS": 16, "MR": 16},
+    "expected": {
+      "baseline_funes_overall": 0.395833,
+      "anti_funes_overall": 0.958333,
+      "paired_diff": 0.5625,
+      "cluster_ci95_low": 0.467084,
+      "cluster_ci95_high": 0.657916,
+      "anti_funes_abs_accuracy": 1.0,
+      "anti_funes_ku_accuracy": 1.0,
+      "anti_funes_mr_accuracy": 0.875,
+      "baseline_abs_accuracy": 0.0,
+      "baseline_ku_accuracy": 0.1875,
+      "amac_p95_ms_ceiling": 65.0,
+      "amac_p95_ms_observed": 1.83,
+      "retentive_block_max_bytes": 2048
+    }
+  },
+  "rapl_two_level_audit": {
+    "audited_components": 13,
+    "level1_promoted_count": 8,
+    "level2_rust_promoted_count": 0,
+    "level2_rust_candidates_tested": 4,
+    "total_level1_saved_wh_month_approx": 195.0,
+    "total_level1_saved_cpu_hours_month_approx": 15.5,
+    "level2_energy_mde_wh_month": 10.0,
+    "level2_cpu_mde_min_month": 60.0,
+    "level2_payback_max_months": 6.0,
+    "rust_candidates": [
+      {
+        "component": "message_dispatcher",
+        "runs_per_month": 43200,
+        "raw_rust_vs_naive_energy_x": 65.4,
+        "py_opt_saved_wh_month": 19.99,
+        "py_opt_ci95_wh": [13.88, 25.74],
+        "rust_residual_vs_py_opt_wh_month": 5.26,
+        "rust_residual_ci95_wh": [4.14, 6.42],
+        "rust_residual_cpu_min_month": 21.0,
+        "verdict": "promote_level1_python"
+      },
+      {
+        "component": "mail_poller",
+        "runs_per_month": 21600,
+        "raw_rust_vs_naive_energy_x": 56.1,
+        "py_opt_saved_wh_month": 13.62,
+        "py_opt_ci95_wh": [6.25, 20.37],
+        "rust_residual_vs_py_opt_wh_month": 10.89,
+        "rust_residual_ci95_wh": [8.24, 13.68],
+        "rust_residual_cpu_min_month": 43.9,
+        "verdict": "promote_level1_python_rust_borderline_crossover"
+      },
+      {
+        "component": "pre_tool_security_hooks",
+        "runs_per_month": 24000,
+        "raw_rust_vs_naive_energy_x": 13.0,
+        "py_opt_saved_wh_month": 1.83,
+        "py_opt_ci95_wh": [0.07, 4.03],
+        "rust_residual_vs_py_opt_wh_month": 5.16,
+        "rust_residual_ci95_wh": [2.72, 8.27],
+        "rust_residual_cpu_min_month": 25.9,
+        "verdict": "reject_rust_bilingual_payback_infinite"
+      },
+      {
+        "component": "repo_secret_scanner",
+        "runs_per_month": 90,
+        "raw_rust_vs_naive_energy_x": 62.2,
+        "py_opt_saved_wh_month": 7.36,
+        "py_opt_ci95_wh": [3.06, 10.40],
+        "rust_residual_vs_py_opt_wh_month": 0.59,
+        "rust_residual_ci95_wh": [0.19, 0.87],
+        "rust_residual_cpu_min_month": 17.6,
+        "verdict": "promote_level1_parallel_python"
+      }
+    ]
+  },
+  "recall_calibration_autopsy": {
+    "corpus_docs": 794,
+    "corpus_chunks": 2310,
+    "embedding_dim": 1024,
+    "exact_matrix_mb": 9.02,
+    "exact_numpy_median_ms": 0.79,
+    "local_http_vector_median_ms": 7.9,
+    "sqlite_fts5_median_ms": 2.05,
+    "full_local_engine_median_ms": 9.66,
+    "cold_model_reload_p95_ms": 5184.0,
+    "dev_real_queries_positive": 30,
+    "dev_prod_recall5": 0.6333,
+    "dev_loocv_hybrid_recall5": 0.8333,
+    "dev_loocv_permutation_p": 0.031,
+    "conformal_alpha": 0.05,
+    "conformal_branches": 2,
+    "current_negatives_n": 15,
+    "min_negatives_required_for_finite_bonferroni_quantile": 39,
+    "target_blind_holdout": {"positives": 130, "negatives": 52, "wilson_ci95_low_floor": 0.93},
+    "epistemic_status": "exploratory_gated_off_pending_blind_holdout"
+  }
+}

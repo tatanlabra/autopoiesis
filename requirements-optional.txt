@@ -1,4 +1,6 @@
-# Optional analytical SQL engine for scripts/query_telemetry.py and examples/demo_parte_v.py
-# All other modules (longitudinal 95% CI watch, fail-closed hooks, Layer 3 verbatim recall,
-# memory block compiler, and published stats verifier) run on Python 3.11+ stdlib only.
+# Optional extras for SQL analytics (scripts/query_telemetry.py) and exact matrix hybrid recall (scripts/recall_fts5_conformal.py).
+# Core demos (demo_v34_autopoiesis_memory.py, demo_parte_v.py, reproduce_v34_rust_and_memory_benchmarks.py,
+# anti_funes_shadow.py, evaluate_longmemeval_penta.py, closeout_tree_guard.py, model_self_diagnosis.py,
+# autopoiesis_longitudinal.py, and Layer 3 recall) run on Python 3.11+ stdlib only.
 duckdb>=1.1.0,<3.0.0
+numpy>=1.26.0,<3.0.0
