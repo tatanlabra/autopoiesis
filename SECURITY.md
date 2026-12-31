@@ -1,6 +1,6 @@
 # Security & Privacy Policy
 
-`penta-agent` is designed around a strict **local-first, fail-closed privacy boundary**.
+`Autopoiesis` *(formerly `penta-agent`)* is designed around a strict **local-first, fail-closed privacy boundary**.
 
 ## Built-In Safeguards
 1. **Zero secrets in version control:** `scripts/scan_secret_literals.py` sweeps tokens, API keys, private keys, and RFC 1918 / RFC 6598 private IPs.

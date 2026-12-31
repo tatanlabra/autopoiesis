@@ -1,4 +1,4 @@
-# Contributing to `penta-agent`
+# Contributing to `Autopoiesis` *(formerly `penta-agent`)*
 
 Contributions are welcome provided they uphold the repository's two core engineering standards: **falsifiable verification** and **fail-closed privacy**.
 
@@ -7,7 +7,8 @@ Contributions are welcome provided they uphold the repository's two core enginee
 2. **Keep the stdlib core dependency-free:** core memory, closeout, longitudinal watch, and benchmark verification scripts must run on Python 3.11+ standard library without requiring API keys, cloud accounts, or external databases. Optional accelerators (`duckdb`, `numpy`, zero-dependency Rust) must degrade gracefully.
 3. **Never weaken privacy or redaction:** every PR must pass:
    ```bash
-   python3 scripts/scan_secret_literals.py README.md ARCHITECTURE.md examples evals memory playbooks router scripts shared-references skills specs tests tools/layer3-fastscan/src
+   python3 scripts/scan_secret_literals.py --include-private-ips README.md ARCHITECTURE.md assets/*.svg evals memory playbooks router scripts shared-references skills specs tools/layer3-fastscan/src tools/layer3-fastscan/Cargo.lock
+   python3 scripts/scan_secret_literals.py examples tests
    pytest -q tests/
    python3 tests/test_v34_superiority_suite.py
    python3 examples/demo_v34_autopoiesis_memory.py

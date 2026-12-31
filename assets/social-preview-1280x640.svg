@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="Autopoiesis — Operational Closure, Bi-Temporal Memory, and Falsifiable Verification for Multi-Agent Systems">
+  <defs>
+    <linearGradient id="spBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d131d"/>
+      <stop offset="55%" stop-color="#131c2b"/>
+      <stop offset="100%" stop-color="#182235"/>
+    </linearGradient>
+    <linearGradient id="spBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#64d8e9"/>
+      <stop offset="50%" stop-color="#a79cff"/>
+      <stop offset="100%" stop-color="#f1c75b"/>
+    </linearGradient>
+    <linearGradient id="spCore" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#64d8e9"/>
+      <stop offset="55%" stop-color="#a79cff"/>
+      <stop offset="100%" stop-color="#f1c75b"/>
+    </linearGradient>
+    <pattern id="bpGrid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#64d8e9" stroke-width="0.6" opacity="0.065"/>
+    </pattern>
+    <radialGradient id="emblemGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#64d8e9" stop-opacity="0.16"/>
+      <stop offset="65%" stop-color="#a79cff" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#0d131d" stop-opacity="0"/>
+    </radialGradient>
+    <marker id="spTeal" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" fill="#64d8e9"/>
+    </marker>
+    <marker id="spViolet" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" fill="#a79cff"/>
+    </marker>
+    <marker id="spAmber" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 7 4 L 0 7 z" fill="#f1c75b"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas + subtle blueprint grid -->
+  <rect x="0" y="0" width="1280" height="640" fill="url(#spBg)"/>
+  <rect x="0" y="0" width="1280" height="640" fill="url(#bpGrid)"/>
+
+  <!-- Outer scientific frame with safe 40px margins -->
+  <rect x="40" y="40" width="1200" height="560" rx="20" fill="none" stroke="#2a364b" stroke-width="1.5"/>
+  <rect x="72" y="40" width="1136" height="4" rx="2" fill="url(#spBar)"/>
+
+  <!-- Left visual stage: High-precision Autopoiesis emblem (centered at 268, 320) -->
+  <circle cx="268" cy="320" r="215" fill="url(#emblemGlow)"/>
+
+  <!-- Husserl / Thompson bi-temporal outer horizon arcs -->
+  <path d="M 145 190 A 174 174 0 0 1 391 190" fill="none" stroke="#64d8e9" stroke-width="2" stroke-dasharray="5 5" opacity="0.72"/>
+  <path d="M 391 450 A 174 174 0 0 1 145 450" fill="none" stroke="#a79cff" stroke-width="2" stroke-dasharray="5 5" opacity="0.72"/>
+  <text x="268" y="120" text-anchor="middle" fill="#64d8e9" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.5" font-weight="600">t_valid  ·  Retention &amp; Protention</text>
+  <text x="268" y="532" text-anchor="middle" fill="#a79cff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.5" font-weight="600">t_tx  ·  Append-Only Audit Time</text>
+
+  <!-- Di Paolo / Ashby viability boundary d_eta (eta = acceptable set, d_eta = boundary) -->
+  <path d="M 136 271 A 140 140 0 1 1 136 369" fill="none" stroke="#9aa6b8" stroke-width="2.4" stroke-dasharray="9 6"/>
+  <text x="412" y="218" text-anchor="middle" fill="#9aa6b8" font-family="ui-serif, Georgia, serif" font-style="italic" font-size="22" font-weight="600">∂η</text>
+  <text x="412" y="234" text-anchor="middle" fill="#7c8aa0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">boundary</text>
+
+  <!-- Incoming disturbances D: 2 deflected by membrane, 1 verified invariant admitted -->
+  <path d="M 70 250 L 116 276 L 94 236" fill="none" stroke="#f08ca3" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.88"/>
+  <path d="M 70 390 L 116 364 L 94 404" fill="none" stroke="#f08ca3" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.88"/>
+  <line x1="66" y1="320" x2="152" y2="320" stroke="#64d8e9" stroke-width="3.6" marker-end="url(#spTeal)"/>
+  <text x="72" y="307" fill="#64d8e9" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600">A-MAC</text>
+  <line x1="128" y1="286" x2="128" y2="303" stroke="#f2f5f8" stroke-width="3.5" stroke-linecap="round"/>
+  <line x1="128" y1="337" x2="128" y2="354" stroke="#f2f5f8" stroke-width="3.5" stroke-linecap="round"/>
+
+  <!-- Maturana & Varela operational closure ring linking 3 Trident nodes -->
+  <path d="M 268 220 A 100 100 0 0 1 360 358" fill="none" stroke="#64d8e9" stroke-width="4.5" stroke-linecap="round" marker-end="url(#spTeal)"/>
+  <path d="M 347 379 A 100 100 0 0 1 182 372" fill="none" stroke="#a79cff" stroke-width="4.5" stroke-linecap="round" marker-end="url(#spViolet)"/>
+  <path d="M 173 351 A 100 100 0 0 1 251 222" fill="none" stroke="#f1c75b" stroke-width="4.5" stroke-linecap="round" marker-end="url(#spAmber)"/>
+
+  <!-- Trident nodes -->
+  <circle cx="268" cy="220" r="14" fill="#10151f" stroke="#64d8e9" stroke-width="3.6"/>
+  <circle cx="355" cy="370" r="14" fill="#10151f" stroke="#a79cff" stroke-width="3.6"/>
+  <circle cx="181" cy="370" r="14" fill="#10151f" stroke="#f1c75b" stroke-width="3.6"/>
+  <text x="268" y="196" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600">Claude</text>
+  <text x="383" y="394" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600">Codex</text>
+  <text x="155" y="394" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600">Gemini</text>
+
+  <!-- Central von Foerster eigenbehavior fixed-point core -->
+  <polygon points="268,258 330,320 268,382 206,320" fill="#10151f" stroke="url(#spCore)" stroke-width="3"/>
+  <text x="268" y="317" text-anchor="middle" fill="#f2f5f8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.8" font-weight="700">x* = f(x*)</text>
+  <text x="268" y="336" text-anchor="middle" fill="#9aa6b8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.2">eigenbehavior</text>
+
+  <!-- Right editorial column (x = 492..1195) -->
+  <text x="496" y="148" fill="#64d8e9" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13.5" font-weight="700" letter-spacing="1.6">CYBERNETIC MULTI-AGENT CONTROL PLANE  ·  v3.4  ·  FORMERLY PENTA-AGENT</text>
+
+  <text x="492" y="232" fill="#f8fafc" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="74" font-weight="800" letter-spacing="6">AUTOPOIESIS</text>
+
+  <text x="496" y="284" fill="#d3dce8" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="25" font-weight="500">Operational Closure, Bi-Temporal Memory,</text>
+  <text x="496" y="318" fill="#d3dce8" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="25" font-weight="500">and Falsifiable Verification for Multi-Agent Systems</text>
+
+  <!-- Divider -->
+  <line x1="496" y1="350" x2="1192" y2="350" stroke="#2a364b" stroke-width="1.5"/>
+
+  <!-- 2x2 Scientific Evidence Cards -->
+  <rect x="496" y="374" width="336" height="72" rx="10" fill="#182233" stroke="#2d3b52" stroke-width="1.2"/>
+  <text x="514" y="400" fill="#a79cff" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">ANTI-FUNES SHADOW (95% CI)</text>
+  <text x="514" y="427" fill="#f2f5f8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="700">95.8% vs 39.6% · +56.3 pp [46.7, 65.8]</text>
+
+  <rect x="856" y="374" width="336" height="72" rx="10" fill="#182233" stroke="#2d3b52" stroke-width="1.2"/>
+  <text x="874" y="400" fill="#64d8e9" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">ZERO-LLM WRITE &amp; RETENTION</text>
+  <text x="874" y="427" fill="#f2f5f8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="16.5" font-weight="700">1.83 ms p95  ·  ≤ 2,048 B Card</text>
+
+  <rect x="496" y="462" width="336" height="72" rx="10" fill="#182233" stroke="#2d3b52" stroke-width="1.2"/>
+  <text x="514" y="488" fill="#6ed8a6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">HARDWARE RAPL TWO-LEVEL AUDIT</text>
+  <text x="514" y="515" fill="#f2f5f8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="16.5" font-weight="700">~195 Wh/mo Saved  ·  0/4 New Rust</text>
+
+  <rect x="856" y="462" width="336" height="72" rx="10" fill="#182233" stroke="#2d3b52" stroke-width="1.2"/>
+  <text x="874" y="488" fill="#f1c75b" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">ASHBY &amp; DI PAOLO VIABILITY WATCH</text>
+  <text x="874" y="515" fill="#f2f5f8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="15.8" font-weight="700">V(O) ≥ V(D)−V(R) · Rollback Candidate</text>
+
+  <!-- Footer -->
+  <text x="496" y="572" fill="#9aa6b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.2">github.com/tatanlabra/autopoiesis   ·   3cucharadas.cl   ·   Python 3.11+ Stdlib + Optional 0-Dep Rust</text>
+</svg>

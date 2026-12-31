@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Configure GitHub repository "About" description, homepage URL, and topics for tatanlabra/penta-agent.
+# Configure GitHub repository "About" description, homepage URL, and topics for tatanlabra/autopoiesis.
 # Defaults to --dry-run (prints exact gh command without mutating remote GitHub metadata).
 # Pass --apply only after explicit human authorization to update remote GitHub metadata.
 set -euo pipefail
 
-REPO="tatanlabra/penta-agent"
-DESCRIPTION="Cybernetic control plane & Anti-Funes bi-temporal memory for multi-agent coding (Claude, Codex, Gemini) — 0-LLM admission, Split-Conformal abstention, 95% CI & RAPL energy gates"
+REPO="tatanlabra/autopoiesis"
+DESCRIPTION="Operational Closure, Bi-Temporal Memory, and Falsifiable Verification for Multi-Agent Systems (formerly penta-agent) — 0-LLM A-MAC, <=2 KB retention, 95% CI & RAPL gates"
 HOMEPAGE="https://3cucharadas.cl"
 TOPICS=(
   "multi-agent"
@@ -22,9 +22,19 @@ TOPICS=(
   "llm-agents"
 )
 
+if [[ $# -gt 1 ]]; then
+  echo "Too many arguments: pass at most one flag (--dry-run | --apply | --help)" >&2
+  exit 2
+fi
+
 MODE="dry-run"
 case "${1:-}" in
-  ""|--dry-run) MODE="dry-run" ;;
+  ""|--dry-run) if [[ $# -gt 1 ]]; then
+  echo "Too many arguments: pass at most one flag (--dry-run | --apply | --help)" >&2
+  exit 2
+fi
+
+MODE="dry-run" ;;
   --apply) MODE="apply" ;;
   -h|--help)
     echo "Usage: $0 [--dry-run | --apply]"

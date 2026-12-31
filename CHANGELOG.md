@@ -1,11 +1,12 @@
 # Changelog
 
-All notable changes to the public companion `tatanlabra/penta-agent` are documented in this file.
+All notable changes to the public companion `tatanlabra/autopoiesis` (formerly `tatanlabra/penta-agent`) are documented in this file.
 
 ## [3.4.0] - 2026-12-30
 
 ### Added
-- **Anti-Funes bi-temporal memory engine** (`scripts/anti_funes_shadow.py`): append-only SQLite with valid time (`t_valid`, `t_invalid`) and transaction time (`t_created`, `t_expired`), retroactive transaction corrections (`correct_transaction`), 4-signal `0-LLM` A-MAC admission (`1.83 ms` p95), and hard `<= 2,048 B` UTF-8 retentive project cards.
+- **Rebrand & scientific identity (`Autopoiesis`)**: dual light/dark cybernetic logo (`assets/logo-autopoiesis-{light,dark}.svg`), `1280×640` Open Graph social card (`assets/social-preview-1280x640.{svg,png}`), and refreshed 4-plane `assets/architecture-v34.svg` grounded in the 22-work cybernetic & memory corpus (Ashby, Maturana & Varela, von Foerster, Di Paolo, Thompson, Borges).
+- **Anti-Funes bi-temporal memory engine *(shadow track)*** (`scripts/anti_funes_shadow.py`): append-only SQLite with valid time (`t_valid`, `t_invalid`) and transaction time (`t_created`, `t_expired`), retroactive transaction corrections (`correct_fact_tx`), 4-signal `0-LLM` A-MAC-inspired admission (`1.83 ms` p95), and hard `<= 2,048 B` UTF-8 active memory cards.
 - **LongMemEval-Penta v1 benchmark** (`scripts/evaluate_longmemeval_penta.py`, `evals/longmemeval-penta/v1/cases.jsonl`): 48 cases across 8 clusters (`KU`, `ABS`, `MR`) proving `95.83%` vs `39.58%` naive accumulation (`+56.25 pp`, cluster-adjusted 95% CI `[+46.71, +65.79 pp]`, `ABS = 100%`).
 - **Hybrid exact NumPy + SQLite FTS5 + Split-Conformal recall module** (`scripts/recall_fts5_conformal.py`, `tests/test_recall_fts5_conformal.py`): decoupled ranking and finite-sample Bonferroni abstention (gated off pending blind holdout `>= 130 pos + 52 neg`).
 - **Brooks-layer DAG closeout guard** (`scripts/closeout_tree_guard.py`, `tests/test_closeout_tree_guard.py`): `< 1 ms` DAG validator with strict git cleanliness check and `.d2`/`.svg` exporter.

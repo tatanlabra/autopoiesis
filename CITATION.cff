@@ -1,11 +1,11 @@
 cff-version: 1.2.0
-message: "If you use penta-agent, its Anti-Funes bi-temporal memory modules, or its empirical benchmarking protocol, please cite this repository."
-title: "penta-agent: Cybernetic Control Plane and Anti-Funes Bi-Temporal Memory for Multi-Agent Coding"
+message: "If you use Autopoiesis (formerly penta-agent), its Anti-Funes bi-temporal memory modules, or its empirical benchmarking protocol, please cite this repository."
+title: "Autopoiesis: Operational Closure, Bi-Temporal Memory, and Falsifiable Verification for Multi-Agent Systems"
 version: "3.4.0"
 date-released: "2026-12-30"
 type: software
 license: MIT
-repository-code: "https://github.com/tatanlabra/penta-agent"
+repository-code: "https://github.com/tatanlabra/autopoiesis"
 url: "https://3cucharadas.cl"
 authors:
   - alias: "tatanlabra"
@@ -23,9 +23,11 @@ keywords:
   - python
   - duckdb
 abstract: >-
-  Sanitized, reproducible control-plane and Anti-Funes agent-memory toolkit for
-  local-first multi-agent coding workflows (Claude, Codex, Gemini). Combines
-  zero-LLM 4-signal admission, append-only bi-temporal SQLite, bounded 2 KB
-  retentive cards, exact NumPy + SQLite FTS5 hybrid recall with finite-sample
-  Split-Conformal abstention, Brooks-layer DAG closeout guards, zero-dependency
-  Rust Layer 3 verbatim recall, and 95% CI / hardware RAPL migration trial gates.
+  Sanitized, reproducible control-plane and Anti-Funes agent-memory toolkit
+  (formerly penta-agent) for local-first multi-agent coding workflows (Claude,
+  Codex, Gemini). Operationalizes closed verification loops across coupled
+  human-agent systems: zero-LLM 4-signal admission, append-only bi-temporal
+  SQLite, bounded 2 KB active memory cards, exact NumPy + SQLite FTS5 hybrid
+  recall with finite-sample Split-Conformal abstention (exploratory,
+  default-off), Brooks-layer DAG closeout guards, optional zero-dependency Rust
+  Layer 3 verbatim recall, and 95% CI / hardware RAPL migration trial gates.

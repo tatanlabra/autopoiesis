@@ -350,11 +350,43 @@ def ingest_candidates(db_path: Path, candidates: list[dict[str, Any]]) -> dict[s
                 t_created = str(cand.get("t_created") or now_iso)
                 supersedes_id = str(cand.get("supersedes_id") or "").strip() or None
                 if supersedes_id:
-                    # Invalidación en eje de tiempo de validez: conserva t_expired=NULL para historia as_of
-                    conn.execute(
-                        "UPDATE memories SET t_invalid = ? WHERE memory_id = ? AND t_invalid IS NULL AND t_expired IS NULL",
-                        (t_valid, supersedes_id),
-                    )
+                    # Invalidación verdaderamente bi-temporal (append-only):
+                    # expira la versión previa en t_tx=t_created conservando su t_invalid=NULL para
+                    # consultas históricas (as_of=T2, as_of_tx=T1), e inserta nueva versión con t_invalid=t_valid.
+                    sup_rows = conn.execute(
+                        "SELECT * FROM memories WHERE memory_id = ? AND t_invalid IS NULL AND t_expired IS NULL",
+                        (supersedes_id,),
+                    ).fetchall()
+                    for sr in sup_rows:
+                        conn.execute(
+                            "UPDATE memories SET t_expired = ? WHERE version_seq = ?",
+                            (t_created, sr["version_seq"]),
+                        )
+                        conn.execute(
+                            """
+                            INSERT INTO memories (
+                                memory_id, kind, title, text, content_hash, source_ref,
+                                t_valid, t_invalid, t_created, t_expired, supersedes_id,
+                                eigen_status, discard_condition, amac_score, tokens_json
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                sr["memory_id"],
+                                sr["kind"],
+                                sr["title"],
+                                sr["text"],
+                                sr["content_hash"],
+                                sr["source_ref"],
+                                sr["t_valid"],
+                                t_valid,
+                                t_created,
+                                sr["supersedes_id"],
+                                sr["eigen_status"],
+                                sr["discard_condition"],
+                                sr["amac_score"],
+                                sr["tokens_json"],
+                            ),
+                        )
                     existing_sets = [(eid, et) for eid, et in existing_sets if eid != supersedes_id]
                 # Append-only ante colisión de memory_id: expira en tiempo de transacción, jamás borra ni reemplaza
                 prior = conn.execute(

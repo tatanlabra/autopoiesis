@@ -254,6 +254,76 @@ def test_s14_freeze_invariant_experience_memory_untouched() -> None:
     assert diff.stdout.strip() == "", f"INV-S14-FREEZE violado: {diff.stdout}"
 
 
+def test_bitemporal_supersedes_preserves_prior_tx_knowledge(tmp_path: Path) -> None:
+    """Falla 10/10 (contraejemplo Codex P1): invalidar por supersedes_id NO debe borrar la vista histórica as_of_tx."""
+    db = tmp_path / "bitemp_sup.sqlite"
+    batch1 = tmp_path / "b1.jsonl"
+    batch1.write_text(
+        json.dumps({
+            "memory_id": "old",
+            "kind": "decision",
+            "title": "Cache TTL v1",
+            "text": "Decision vigente en T1: usar TTL de cinco minutos para cuota.",
+            "source_ref": "doc:1",
+            "t_valid": "2026-01-01T00:00:00Z",
+            "t_created": "2026-01-01T00:00:00Z",
+        }) + "\n",
+        encoding="utf-8",
+    )
+    assert _run(SHADOW_SCRIPT, "ingest", "--db", str(db), "--input", str(batch1), "--json").returncode == 0
+    # Antes de T2, conociendo hasta T1, para T2 el sistema creía que 'old' seguía vigente
+    before = json.loads(
+        _run(
+            SHADOW_SCRIPT, "query", "--db", str(db),
+            "--query", "TTL cuota minutos",
+            "--as-of", "2026-02-01T00:00:00Z",
+            "--as-of-tx", "2026-01-15T00:00:00Z",
+            "--json",
+        ).stdout
+    )
+    assert [h["memory_id"] for h in before["hits"]] == ["old"]
+
+    batch2 = tmp_path / "b2.jsonl"
+    batch2.write_text(
+        json.dumps({
+            "memory_id": "new",
+            "kind": "decision",
+            "title": "Cache TTL v2",
+            "text": "Decision vigente desde T2: usar TTL adaptativo de quince minutos para cuota.",
+            "source_ref": "doc:2",
+            "t_valid": "2026-02-01T00:00:00Z",
+            "t_created": "2026-02-01T00:00:00Z",
+            "supersedes_id": "old",
+        }) + "\n",
+        encoding="utf-8",
+    )
+    assert _run(SHADOW_SCRIPT, "ingest", "--db", str(db), "--input", str(batch2), "--json").returncode == 0
+
+    # Tras ingerir 'new' en T2, preguntar qué sabía el sistema en T1 sobre T2 DEBE seguir devolviendo ['old']
+    hist_tx = json.loads(
+        _run(
+            SHADOW_SCRIPT, "query", "--db", str(db),
+            "--query", "TTL cuota minutos",
+            "--as-of", "2026-02-01T00:00:00Z",
+            "--as-of-tx", "2026-01-15T00:00:00Z",
+            "--json",
+        ).stdout
+    )
+    assert [h["memory_id"] for h in hist_tx["hits"]] == ["old"]
+
+    # Preguntar qué sabe el sistema en T2 sobre T2 DEBE devolver ['new'] y NO 'old'
+    cur_tx = json.loads(
+        _run(
+            SHADOW_SCRIPT, "query", "--db", str(db),
+            "--query", "TTL cuota minutos",
+            "--as-of", "2026-02-01T00:00:00Z",
+            "--as-of-tx", "2026-02-02T00:00:00Z",
+            "--json",
+        ).stdout
+    )
+    assert [h["memory_id"] for h in cur_tx["hits"]] == ["new"]
+
+
 def test_bitemporal_tx_axis_append_only_collision_and_hard_2048_cap(tmp_path: Path) -> None:
     """Falla 10/10 (hallazgos Codex HIGH/MED): colisión de memory_id no borra historial, as_of_tx funciona y >2048 B falla."""
     import sqlite3
