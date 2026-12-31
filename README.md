@@ -10,7 +10,7 @@
 
 *Formerly `penta-agent` · Coupled `{Human Authority + Brooks Guards + Agent Trident (Claude · Codex · Gemini) + Repo}`*
 
-[![Release](https://img.shields.io/badge/release-v3.4-0ea5e9?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-v3.4.3-0ea5e9?style=flat-square)](https://github.com/tatanlabra/autopoiesis/releases/tag/v3.4.3)
 [![Python](https://img.shields.io/badge/python-3.11%2B%20stdlib%20core-3776ab?style=flat-square)](#30-second-reproducible-quickstart)
 [![Rust](https://img.shields.io/badge/rust-2021%20(v3.2%20optional%2C%200%20deps)-ea580c?style=flat-square)](tools/layer3-fastscan)
 [![License](https://img.shields.io/badge/license-MIT-10b981?style=flat-square)](LICENSE)
@@ -142,7 +142,7 @@ autopoiesis/
 │   └── architecture-v34.svg                     # Vector 4-plane cybernetic diagram
 ├── ARCHITECTURE.md                              # Cybernetic foundations (Ashby, Maturana/Varela, von Foerster, Thompson, Di Paolo) & RAPL math
 ├── docs/INTEGRATION_PROMPT.md                   # Copy-paste agent integration prompt (EN + collapsible ES) & 3-level adoption guide
-├── CHANGELOG.md · CITATION.cff · SECURITY.md · CONTRIBUTING.md
+├── CHANGELOG.md · CITATION.cff · CODE_OF_CONDUCT.md · SECURITY.md · CONTRIBUTING.md
 ├── evals/longmemeval-penta/v1/cases.jsonl       # 48-case bi-temporal & abstention benchmark (8 clusters)
 ├── examples/
 │   ├── demo_v34_autopoiesis_memory.py           # 3-second stdlib demo of all 5 v3.4 upgrades
@@ -179,7 +179,7 @@ autopoiesis/
 
 ```bash
 # 1. Fail-closed secret & private-IP sweep across all text, SVG, and config assets
-python3 scripts/scan_secret_literals.py --include-private-ips README.md ARCHITECTURE.md CHANGELOG.md CITATION.cff SECURITY.md CONTRIBUTING.md .github docs assets/logo-autopoiesis-light.svg assets/logo-autopoiesis-dark.svg assets/social-preview-1280x640.svg assets/architecture-v34.svg evals memory playbooks router scripts shared-references skills specs tools/layer3-fastscan/src tools/layer3-fastscan/Cargo.lock
+python3 scripts/scan_secret_literals.py --include-private-ips README.md ARCHITECTURE.md CHANGELOG.md CITATION.cff CODE_OF_CONDUCT.md SECURITY.md CONTRIBUTING.md .github docs assets/logo-autopoiesis-light.svg assets/logo-autopoiesis-dark.svg assets/social-preview-1280x640.svg assets/architecture-v34.svg evals memory playbooks router scripts shared-references skills specs tools/layer3-fastscan/src tools/layer3-fastscan/Cargo.lock
 python3 scripts/scan_secret_literals.py examples tests
 
 # 2. Shell syntax verification (individually per script, failing on any error)

@@ -9,4 +9,8 @@
 4. **Public/private export boundary:** this public companion is synced solely through an allowlist-driven exporter that blocks personal paths, internal hostnames, and credential literals before any release.
 
 ## Reporting a Vulnerability
-If you discover a secret-redaction bypass, path-traversal bug, or sandbox escape in any script or Rust binary in this repository, please open a minimal issue (without posting real credentials) or contact the maintainer via GitHub security advisories.
+If you discover a secret-redaction bypass, path-traversal bug, symlink escape, or sandbox escape in any script or Rust binary in this repository:
+
+- **Preferred (private disclosure):** submit a report through [GitHub Private Vulnerability Reporting](https://github.com/tatanlabra/autopoiesis/security/advisories/new). Never post real credentials, private keys, or live tokens in public issues or pull requests.
+- **Target response timeline:** initial acknowledgment within **14 days**, followed by a reproducible regression test (`red -> green`) and patched release notes in `CHANGELOG.md` once resolved.
+- **Supported versions:** security fixes are applied to the latest `3.4.x` release on `main`.

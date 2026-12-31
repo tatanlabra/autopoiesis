@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a Security Vulnerability (Private)
+    url: https://github.com/tatanlabra/autopoiesis/security/advisories/new
+    about: Use GitHub Private Vulnerability Reporting instead of public issues for secret-redaction bypasses, path traversals, or sandbox escapes.
+  - name: Agent-Assisted Integration Guide
+    url: https://github.com/tatanlabra/autopoiesis/blob/main/docs/INTEGRATION_PROMPT.md
+    about: Step-by-step copy-paste prompt and 3-level workspace bootstrap for Claude Code, Codex, Antigravity, and Cursor.

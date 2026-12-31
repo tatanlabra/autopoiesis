@@ -2,6 +2,17 @@
 
 All notable changes to the public companion `tatanlabra/autopoiesis` (formerly `tatanlabra/penta-agent`) are documented in this file.
 
+## [3.4.3] - 2026-12-30
+
+### Added
+- **3-level external workspace bootstrap (`scripts/init_workspace.py`, `tests/test_init_workspace.py`)**: zero-dependency Python 3.11+ installer targeting an isolated `<repo>/.autopoiesis/` directory, dry-run by default (`rules_block_preview` + `collisions`), full symlink/junction/hardlink chain validation, atomic writes, unmanaged-directory protection, strict idempotent `--write-agent-rules` markers, and bytecode-free SHA-256-verified `--verify` smoke checks.
+- **Agent-assisted adoption guide (`docs/INTEGRATION_PROMPT.md`)**: copy-paste integration prompt for Claude Code, Codex, Antigravity, Cursor, and Copilot (canonical English + collapsible Spanish version) plus manual Linux/macOS/Windows PowerShell quickstarts.
+- **Open-source community governance**: `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), `.github/pull_request_template.md`, `.github/ISSUE_TEMPLATE/feature_request.md`, `.github/ISSUE_TEMPLATE/config.yml`, and explicit 14-day vulnerability disclosure timeline in `SECURITY.md`.
+
+### Fixed
+- **Windows / non-POSIX portability**: bounded non-blocking `msvcrt.LK_NBLCK` lock fallback in `scripts/record_tool_telemetry.py` and `scripts/query_telemetry.py` when `fcntl` is unavailable; case-insensitive Windows user/private path redaction (`C:\Users\...`, spaces, JSON-escaped `\\`, `AppData\Roaming\Code\User`) in `scripts/redaction_primitives.py` and `scripts/session_recall_layer3.py`; safe `hasattr(os, "fchmod")` and guaranteed descriptor cleanup in `examples/memory_blocks_compiler.py`.
+- **Day-31 log retention overflow (`scripts/rotate_memory_logs.sh`)**: anchored monthly retention arithmetic to day `01` UTC so day 29–31 dates cannot overflow 30-day months and prematurely purge compressed archives.
+
 ## [3.4.0] - 2026-12-30
 
 ### Added
