@@ -1,6 +1,12 @@
 # Agent-Assisted Integration Guide (`Autopoiesis v3.4`)
 
-Use this guide when you want your coding agent (**Claude Code**, **Codex**, **Antigravity**, **Cursor**, or **GitHub Copilot**) to adopt **Autopoiesis** inside *another* repository safely, reversibly, and with an end-to-end verification check.
+Want to bring Autopoiesis into an existing project without rewriting your workflow or risking your agent rules? This guide lets your coding agent (**Claude Code**, **Codex**, **Antigravity**, **Cursor**, or **GitHub Copilot**) install only the pieces you actually need—previewing every file before writing anything and verifying the install with real smoke tests.
+
+## How Adoption Works in 3 Plain Steps
+
+1. **Start small (choose Level 1, 2, or 3):** Level 1 adds a safety net (secret scanning + checking for unfinished work before closing a task); Level 2 adds append-only memory that remembers both active rules and dead ends in under 2 KB; Level 3 adds local tool telemetry and 95% confidence-interval checks for comparing models.
+2. **Preview first (`--dry-run` is the default):** running `scripts/init_workspace.py` without `--apply` writes **zero files**. It prints the exact files that would be copied into `<your-repo>/.autopoiesis/`, flags any collisions, and previews the delimited block for your `AGENTS.md` / `CLAUDE.md` / `GEMINI.md`.
+3. **Apply, verify, and keep an easy exit:** `--apply --verify` installs everything inside `.autopoiesis/` and runs an end-to-end check without creating `__pycache__`. If you ever change your mind, reversing the install takes two clear steps.
 
 ## Progressive Adoption Levels
 

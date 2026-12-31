@@ -1,12 +1,26 @@
 # Architecture — `Autopoiesis v3.4` *(formerly `penta-agent`)*
 
-This document summarizes the cybernetic principles (grounded in a 22-work, 7-repository synthesis), mathematical bounds, and empirical decision rules behind **Autopoiesis v3.4** (`Operational Closure, Bi-Temporal Memory, and Falsifiable Verification for Multi-Agent Systems`).
+This document explains how **Autopoiesis v3.4** works—starting from the practical engineering intuition in plain language, then mapping each mechanism to its cybernetic roots (a 22-work, 7-repository synthesis) and exact mathematical bounds.
+
+---
+
+## 0. The Mental Model in 60 Seconds (From Everyday Problem to Design)
+
+If you strip away the academic vocabulary, five everyday analogies explain the entire architecture:
+
+1. **Circuit breakers before intelligence (*Brooks guards*):** you do not ask a language model whether a file contains an API key or whether a task list still has unfinished work. Fast deterministic scripts (`0` tokens, `< 150 ms`) trip first—like a smoke detector—before an expensive or irreversible mistake lands.
+2. **A bank ledger that never erases history (*bi-temporal memory*):** when a rule changes in December, overwriting October's record destroys auditability. Storing both *valid time* (`t_valid`: when a rule applied in the world) and *transaction time* (`t_tx`: when we learned or corrected it) lets you answer both *"what is true today?"* and *"what did we believe back in November?"* without ever running `DELETE`.
+3. **A cockpit checklist, not a 500-page binder (*bounded `<= 2,048 B` active card*):** dumping entire logs into every prompt causes Jorge Luis Borges's *Funes* problem—total recall that ruins judgment. A strict 2 KB startup card holds only active invariants and *failed dead ends* (`[-]`) so agents stop repeating solved failures.
+4. **Permission to say "I don't know" (*Split-Conformal abstention*):** ordinary similarity search always returns a "top hit" even when the answer is missing from memory. Split-Conformal prediction gives a finite-sample rule for refusing weak matches—and its own math tells us honestly when our test set is still too small (`n = 15` negatives is insufficient; at least `39` are needed for a 5% guarantee).
+5. **Checking the electricity bill (*second-order watch + RAPL*):** a microbenchmark can make almost any Rust rewrite look exciting if you compare it against unoptimized Python. Measuring full-system wall time, maintenance cost, and actual CPU energy (via Linux RAPL counters) kept us from promoting 4 unnecessary Rust rewrites—and automatically flagged our own earlier `v3.2` Rust scanner (`1.92x < 2.0x`) for review when its edge shrank.
+
+The sections below formalize each of these five ideas with their theoretical sources, exact formulas, and verifiable scripts.
 
 ---
 
 ## 1. Coupled Operational Closure & Borrowed Closure (No Anthropomorphic Autopoiesis)
 
-Drawing on second-order cybernetics and enactive cognitive science — Ashby (1956), Maturana & Varela (1980), von Foerster (2003), Di Paolo (2005), Thompson (2007), Tomczyk (2025), and Yolles (2026) — an isolated LLM is **heteropoietic**: it exhibits what Yolles (2026) interprets as *borrowed closure* (borrowing topology from its prompt and context window) and generates statistically plausible continuations rather than biological autopoiesis or Luhmannian *re-entry*.
+Drawing on second-order cybernetics and enactive cognitive science — Ashby (1956), Maturana & Varela (1980), von Foerster (2003), Di Paolo (2005), Thompson (2007), Tomczyk (2025), and Yolles (2026) — an isolated LLM is **heteropoietic** (produced and bounded from the outside): it exhibits what Yolles (2026) interprets as *borrowed closure* (borrowing topology from its prompt and context window) and generates statistically plausible continuations rather than biological autopoiesis or Luhmannian *re-entry*.
 
 In **Autopoiesis**, *operational closure* is applied strictly as an **engineering analogy** for a closed verification loop across the coupled human-artifact system:
 
@@ -18,13 +32,13 @@ Every LLM output is treated as an unverified **candidate** (*Cybernetic Archivis
 
 ### Iconographic & Formal Mapping
 
-| Theoretical Principle | Primary Source | Engineering Mechanism in `Autopoiesis v3.4` |
-|---|---|---|
-| **Operational closure & semipermeable boundary** | Maturana & Varela (1980); Thompson (2007) | Selective admission membrane (Class-R policy + 0-LLM A-MAC gate) protecting canonical memory |
-| **Law of Requisite Variety (`V(O) ≥ V(D) − V(R)`)** | Ashby (1956, `S.11/7`, `S.12/3–5`) | Cause-controlled pre-execution hooks (`D → R → T`) for hard risks + error-controlled closeout veto for reversible steps |
-| **Adaptivity near viability boundary (`∂η`)** | Ashby (1956, `S.10/3`); Di Paolo (2005) in Thompson (2007, Cap. 6) | 10-migration 95% CI watch detecting drift toward the boundary `∂η` of Ashby's acceptable state set `η` (`rollback_candidate`) before collapse |
-| **Eigenbehaviors (`x* = f(x*)`) & *Memory without Record*** | von Foerster (2003, Caps. 1, 3, 11) | Rejecting Borges's *Funes* "dead storage"; heuristic classifier (`eigen_promoted` vs `staging_only` requiring multi-session recurrence or a falsified gate + discard condition; `build_retentive_block()` renders active rows and preserves falsified `[-]` branches) |
-| **Retention · Reminiscence · Protention** | Husserl / Varela in Thompson (2007, Cap. 11) | `<= 2 KB` active card retaining active + falsified (`[-]`) branches; on-demand FTS5/Layer 3 recall; `ROJO → VERDE` contracts |
+| Everyday Question | Theoretical Principle | Primary Source | Engineering Mechanism in `Autopoiesis v3.4` |
+|---|---|---|---|
+| *What gets into long-term memory?* | **Operational closure & semipermeable boundary** | Maturana & Varela (1980); Thompson (2007) | Selective admission membrane (Class-R policy + 0-LLM A-MAC gate) protecting canonical memory |
+| *How do we block bad moves cheaply?* | **Law of Requisite Variety (`V(O) ≥ V(D) − V(R)`)** | Ashby (1956, `S.11/7`, `S.12/3–5`) | Cause-controlled pre-execution hooks (`D → R → T`) for hard risks + error-controlled closeout veto for reversible steps |
+| *How do we spot slow drift before failure?* | **Adaptivity near viability boundary (`∂η`)** | Ashby (1956, `S.10/3`); Di Paolo (2005) in Thompson (2007, Cap. 6) | 10-migration 95% CI watch detecting drift toward the boundary `∂η` of Ashby's acceptable state set `η` (`rollback_candidate`) before collapse |
+| *What deserves promotion vs forgetting?* | **Eigenbehaviors (`x* = f(x*)`) & *Memory without Record*** | von Foerster (2003, Caps. 1, 3, 11) | Rejecting Borges's *Funes* "dead storage"; heuristic classifier (`eigen_promoted` vs `staging_only` requiring multi-session recurrence or a falsified gate + discard condition; `build_retentive_block()` renders active rows and preserves falsified `[-]` branches) |
+| *How do past, present, and future work together?* | **Retention · Reminiscence · Protention** | Husserl / Varela in Thompson (2007, Cap. 11) | `<= 2 KB` active card retaining active + falsified (`[-]`) branches; on-demand FTS5/Layer 3 recall; `ROJO → VERDE` contracts |
 
 ---
 

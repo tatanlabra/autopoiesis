@@ -24,23 +24,45 @@
 
 ---
 
-Sanitized, auditable, runnable public companion (`github.com/tatanlabra/autopoiesis`, formerly `tatanlabra/penta-agent`) for the engineering series on [**3cucharadas.cl**](https://3cucharadas.cl) (*Multi-agent work in three spoonfuls, Parts I–V*, and its empirical closure on **Rust, hardware energy, the scientific method, and agent memory built to forget**).
+Sanitized, runnable public companion (`github.com/tatanlabra/autopoiesis`, formerly `tatanlabra/penta-agent`) for the engineering series on [**3cucharadas.cl**](https://3cucharadas.cl) (*Multi-agent work in three spoonfuls, Parts I–V*, and its empirical closure on **Rust, hardware energy, the scientific method, and agent memory built to forget**).
 
-> **Scientific honesty up front (why *Autopoiesis* — and what it does *not* claim):** Drawing on 22 primary cybernetic, enactive, and agent-memory works (Maturana & Varela 1980; Ashby 1956; von Foerster 2003; Thompson 2007; Di Paolo 2005; Yolles 2026), an isolated LLM is **heteropoietic** — exhibiting what Yolles (2026) interprets as *borrowed closure*, not biological autopoiesis or Luhmannian *re-entry*. In **Autopoiesis**, *operational closure* is used strictly as an **engineering analogy** for a closed verification loop across the coupled system **`{Human Authority + Deterministic Brooks Guards + Agent Trident + Versioned Repository}`**, where every model output remains an unverified candidate until cleared by an external oracle.
+> **In short — what this repository gives you (and where the three parts go):**
+> If you use coding agents (Claude Code, Codex, Gemini/Antigravity, or Cursor) every day, you have probably seen them leak a path or token, repeat a mistake you already fixed last week, or claim a rewrite is "faster" without proof. **Autopoiesis v3.4** replaces guesswork with three concrete, local-first building blocks that run on Python 3.11+ standard library with zero API keys:
+> 1. **Fast safety guards (`0` tokens):** catch secrets and unfinished tasks in milliseconds before they land in Git.
+> 2. **Memory built to forget (`<= 2,048 B` active card):** remembers current rules *and* failed dead ends without paying an LLM on every turn.
+> 3. **Honest measurement (95% confidence intervals + energy):** tests whether a model switch or Rust rewrite actually pays off—and flags our own past optimizations when they regress.
 
-Most agent-memory and self-improvement stacks fail in one of three predictable ways:
+---
 
-1. **Goodhart self-improvement theater:** an agent declares its own patches "better" without paired confidence intervals or rollback rules.
-2. **Borges's *Funes* pathology ("dead storage" fallacy):** accumulating every log, trace, and superseded decision until contradictions drown retrieval — or paying 1–3 slow LLM calls on every single write instead of promoting only stable *eigenbehaviors* (`x* = f(x*)`, von Foerster 2003).
-3. **Uncalibrated hype rewrites:** migrating Python tooling to Rust based on raw microbenchmarks against unoptimized baselines, ignoring Amdahl's Law, hardware energy in Wh/month, and bilingual maintenance cost.
+## Why Most Agent Memory and Self-Improvement Setups Break Down
 
-**`Autopoiesis v3.4`** treats every memory rule, model preference, and Rust migration as a **falsifiable scientific hypothesis**:
-- **Cause-controlled Brooks-layer guards** (Ashby 1956 `S.12/3` `D → R → T` + Brooks 1986 subsumption; `0` tokens, `< 150 ms`) enforce fail-closed secret redaction and closed execution DAGs before lethal or irreversible errors occur.
-- **Anti-Funes bi-temporal memory *(verified shadow track)*** combines a selective admission membrane (Maturana & Varela 1980; A-MAC-inspired 4-signal `0-LLM` gate: type, lexical novelty, traceability, recency; `1.83 ms` p95), append-only bi-temporal SQLite (`t_valid`/`t_invalid` + `t_created`/`t_expired`), and a Husserl/Thompson-inspired bounded `<= 2,048 B` active memory card retaining both active invariants and *failed protentions* (`[-]`).
-- **Hybrid local retrieval + Split-Conformal abstention *(exploratory module, gated OFF by default)*** pairs exact NumPy cosine similarity (`0.79 ms` on `9.02 MB`) with native-C SQLite FTS5 (`2.05 ms`) and finite-sample Bonferroni Split-Conformal gating—requiring `>= 39` negative calibration queries (under exchangeability) for a finite 5% joint threshold, and deliberately held off until an independent blind validation set gathers `130` positive and `52` negative queries.
-- **Second-order viability watch:** guided by Ashby's Law of Requisite Variety (`V(O) ≥ V(D) − V(R)`) and Di Paolo's adaptivity around the boundary `∂η` of Ashby's acceptable state set `η`, hardware **RAPL** (*Running Average Power Limit*, CPU-package and DRAM energy counters) and 95% CI longitudinal gates automatically flag `rollback_candidate` (without silent self-mutating rollbacks) whenever a promoted optimization regresses—including our own prior `v3.2` Rust session scanner (`tools/layer3-fastscan`) at `1.92x < 2.0x`.
+Before looking at code or theory, it helps to name the three everyday failure modes this project was built to solve:
 
-The memory stack mirrors Husserl/Thompson's three temporal modes: **Layer 1 / Retention** (bounded `<= 2 KB` active startup card), **Layer 2 / Reminiscence** (hybrid vector + lexical RAG), and **Layer 3 / Verbatim Forensics** (on-demand session transcript recall with redaction and optional Rust acceleration), governed by **Protention** (`ROJO → VERDE` falsifiable contracts).
+1. **Self-congratulatory "self-improvement":** an agent tweaks its own prompts or tools and declares victory without paired tests, confidence intervals, or a rule for rolling back bad changes.
+2. **The *Funes* memory problem (hoarding everything):** inspired by Jorge Luis Borges's character who could remember every leaf on every tree yet could not think, naive agent memory dumps every past log and outdated rule into context until contradictions drown out the truth. The usual alternative—calling an LLM 1 to 3 times on every single turn just to summarize memory—is slow and expensive.
+3. **Hype-driven rewrites:** rewriting Python scripts in Rust based on an isolated microbenchmark against sloppy Python, without checking whether the script actually sits on the critical path, saves real CPU energy (in watt-hours per month), or justifies maintaining two languages.
+
+### How `Autopoiesis v3.4` Approaches Each One
+
+Instead of trusting what a model *says* it did, **`Autopoiesis v3.4`** treats every memory rule, model preference, and Rust migration as a **falsifiable scientific hypothesis**—something a deterministic test must be able to prove wrong:
+
+- **Circuit-breaker safety guards (`0` tokens, `< 150 ms`):** inspired by Rodney Brooks's *subsumption* idea (simple reflex layers protect the system before slower reasoning runs), fast local scripts scrub secrets and block unfinished work trees (`closeout_tree_guard.py`) before irreversible mistakes happen.
+- **Anti-Funes bi-temporal memory *(verified shadow track)*:** combines a fast, zero-LLM admission filter (inspired by A-MAC; scores type, novelty, traceability, and recency in 1.83 ms p95) with an append-only **bi-temporal** SQLite store—meaning every fact records both *when it was true in the real world* (`t_valid`/`t_invalid`) and *when the system learned or corrected it* (`t_created`/`t_expired`). At startup, the agent gets a compact active memory card capped at **2,048 bytes** (like a cockpit checklist) that keeps active rules *and* failed dead ends (`[-]`) so the team does not repeat old mistakes.
+- **Local hybrid search + calibrated refusal *(exploratory module, gated OFF by default)*:** pairs exact NumPy vector similarity (0.79 ms over 9.02 MB of embeddings) with SQLite FTS5 keyword search (2.05 ms) and **Split-Conformal abstention** (a statistical guarantee that tells the retriever *"say 'I don't know' instead of guessing"*). Because the math proves 15 negative test examples are too few for a 5% error guarantee (the finite minimum is 39), this module stays honestly switched OFF until a larger blind validation set (130 positive + 52 negative queries) is collected.
+- **Empirical watchdogs that can prove us wrong:** using 95% confidence intervals and Linux **RAPL** (*Running Average Power Limit*, hardware counters that measure actual CPU and RAM energy in joules), the longitudinal monitor automatically raises `rollback_candidate` (for human review, never silent self-mutation) whenever a past optimization stops earning its keep—including our own earlier `v3.2` Rust session scanner (`tools/layer3-fastscan`) when warm-cache speedup fell to 1.92x against a 2.0x threshold.
+
+Think of the memory stack in three practical layers (echoing Husserl and Evan Thompson's temporal structure): **Layer 1 / Retention** (the tiny `<= 2 KB` startup checklist), **Layer 2 / Reminiscence** (searchable hybrid notes when you need history), and **Layer 3 / Verbatim Forensics** (exact session transcripts with fail-closed redaction and optional Rust acceleration), all held accountable by **Protention** (falsifiable `RED → GREEN` contracts).
+
+> **A note on scientific honesty (why call it *Autopoiesis* — and what it does *not* claim):** Drawing on 22 primary works in cybernetics, enactive cognitive science, and agent memory (Maturana & Varela 1980; Ashby 1956; von Foerster 2003; Thompson 2007; Di Paolo 2005; Yolles 2026), an isolated LLM is **not** biologically autopoietic—it is *heteropoietic*, borrowing structure from its prompt and context (*borrowed closure*, Yolles 2026). Here, *operational closure* is used strictly as an **engineering analogy** for a closed verification loop across the coupled system **`{Human Authority + Deterministic Guards + Agent Trident + Versioned Repository}`**, where every model output remains an unverified candidate until an external check clears it.
+
+### Where to Start (Depending on Your Goal)
+
+| If you want to… | Start here | Time |
+|---|---|---:|
+| **See it work live** with zero setup or API keys | Run `python3 examples/demo_v34_autopoiesis_memory.py` below | 30 s |
+| **Adopt it in your own repo** with Claude Code, Codex, Antigravity, or Cursor | Read [`docs/INTEGRATION_PROMPT.md`](docs/INTEGRATION_PROMPT.md) and run `scripts/init_workspace.py` | 5 min |
+| **Understand the cybernetic ideas & math** in plain language | Read [`ARCHITECTURE.md`](ARCHITECTURE.md) | 5 min |
+| **Audit every benchmark number** or contribute a PR | Run the [Full Verification Suite](#full-verification-suite-python--rust--privacy-gate) and see [`CONTRIBUTING.md`](CONTRIBUTING.md) | 3 min |
 
 ---
 
