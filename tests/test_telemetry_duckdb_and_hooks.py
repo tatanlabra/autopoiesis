@@ -529,6 +529,110 @@ class TestQueryTelemetryDuckDB(unittest.TestCase):
             finally:
                 con.close()
 
+    def test_windows_non_posix_telemetry_lock_fallback(self) -> None:
+        """Simula CPython en Windows nativo (sin fcntl, con y sin msvcrt) y verifica escritura+lectura."""
+        script_dir = str(Path(rtt.__file__).resolve().parent)
+        with tempfile.TemporaryDirectory() as tmp:
+            code = f"""
+import builtins, pathlib, sys, types
+_real_import = builtins.__import__
+def _block_fcntl(name, *args, **kwargs):
+    if name == "fcntl":
+        raise ModuleNotFoundError("No module named 'fcntl'")
+    return _real_import(name, *args, **kwargs)
+builtins.__import__ = _block_fcntl
+sys.path.insert(0, {script_dir!r})
+import record_tool_telemetry as rtt_w
+import query_telemetry as qt_w
+root = pathlib.Path({tmp!r})
+mem = root / "memory"
+mem.mkdir(parents=True, exist_ok=True)
+target = mem / "tool-telemetry.jsonl"
+rec = rtt_w.adapt_claude_payload({{
+    "session_id": "win-sess",
+    "tool_use_id": "win-1",
+    "tool_name": "Bash",
+    "tool_input": {{"command": "python -V"}},
+    "tool_response": {{"exit_code": 0}},
+}})
+assert rtt_w.fcntl is None and qt_w.fcntl is None
+assert rtt_w.append_telemetry_locked(target, rec) is True
+rtt_w._bump_drop_counter(mem, "test_reason")
+assert (mem / ".tool-telemetry-drops.json").is_file()
+lines = target.read_text(encoding="utf-8").splitlines()
+assert len(lines) == 1
+
+# Also exercise the msvcrt locking path (lock/unlock + contention -> lock_timeout)
+calls = []
+fake_msvcrt = types.SimpleNamespace(
+    LK_NBLCK=2, LK_RLCK=1, LK_UNLCK=0,
+    locking=lambda fd, mode, nbytes: calls.append(mode),
+)
+rtt_w.msvcrt = fake_msvcrt
+qt_w.msvcrt = fake_msvcrt
+rec2 = rtt_w.adapt_claude_payload({{
+    "session_id": "win-sess",
+    "tool_use_id": "win-2",
+    "tool_name": "Bash",
+    "tool_input": {{"command": "git status"}},
+    "tool_response": {{"exit_code": 0}},
+}})
+assert rtt_w.append_telemetry_locked(target, rec2) is True
+assert calls == [2, 0], f"unexpected msvcrt calls: {{calls}}"
+
+# Also exercise query_telemetry shared-lock path under msvcrt (if duckdb installed)
+if getattr(qt_w, "duckdb", None) is not None:
+    q_calls = []
+    qt_w.msvcrt = types.SimpleNamespace(
+        LK_NBLCK=2, LK_RLCK=1, LK_UNLCK=0,
+        locking=lambda fd, mode, nbytes: q_calls.append(mode),
+    )
+    specs_dir = root / "specs"
+    specs_dir.mkdir(exist_ok=True)
+    orig_views = pathlib.Path({script_dir!r}).parent / "specs" / "telemetry-views.sql"
+    (specs_dir / "telemetry-views.sql").write_text(orig_views.read_text(encoding="utf-8"), encoding="utf-8")
+    con, meta = qt_w.open_telemetry_connection(root)
+    try:
+        assert not meta["degraded"], meta
+        _, rows, _ = qt_w.execute_readonly_sql(con, "SELECT COUNT(*) FROM v_tool_telemetry_dedup")
+        assert rows[0][0] == 2, rows
+    finally:
+        con.close()
+    assert 2 in q_calls and 0 in q_calls, f"unexpected query msvcrt calls: {{q_calls}}"
+
+# Contention path raises OSError -> BlockingIOError -> returns False without crash
+def _always_busy(fd, mode, nbytes):
+    raise OSError("locked by peer")
+rtt_w.msvcrt = types.SimpleNamespace(LK_NBLCK=2, LK_UNLCK=0, locking=_always_busy)
+assert rtt_w.append_telemetry_locked(target, rec2, budget_s=0.01) is False
+"""
+            res = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+            self.assertEqual(res.returncode, 0, f"stdout={res.stdout}\nstderr={res.stderr}")
+
+    def test_redaction_covers_windows_home_and_private_paths(self) -> None:
+        """Rutas de usuario y directorios privados de Windows deben redactarse igual que POSIX."""
+        import redaction_primitives as rp
+        import session_recall_layer3 as l3
+
+        samples = [
+            (r"opened C:\Users\alice\work\repo.py", "alice", "<home>"),
+            ("opened D:/users/Bob.Smith/notes.md", "Bob.Smith", "<home>"),
+            (r'json "{\"path\":\"C:\\\\Users\\\\Alice\\\\.ssh\\\\id_ed25519\"}"', "id_ed25519", "[PRIVATE_PATH_REDACTED]"),
+            (r"space path C:\Users\John Doe\Documents\plan.md", "John Doe", "<home>"),
+            (r"cfg C:\Users\John Doe\.config\Code\User\settings.json", "settings.json", "[PRIVATE_PATH_REDACTED]"),
+            (r"cfg C:\Users\alice\AppData\Roaming\Code\User\settings.json", "settings.json", "[PRIVATE_PATH_REDACTED]"),
+        ]
+        for raw, forbidden, expected in samples:
+            out_rp = rp.redact_strict(raw)
+            out_l3 = l3.safe_text(raw)
+            self.assertNotIn(forbidden, out_rp, f"redact_strict leaked {forbidden!r}: {out_rp}")
+            self.assertIn(expected, out_rp, f"redact_strict missing {expected!r}: {out_rp}")
+            self.assertNotIn(forbidden, out_l3, f"safe_text leaked {forbidden!r}: {out_l3}")
+            self.assertIn(expected, out_l3, f"safe_text missing {expected!r}: {out_l3}")
+        # Must not over-eat words following a bare Windows home directory without trailing separator
+        bare = rp.redact_strict(r"checked C:\Users\alice yesterday")
+        self.assertEqual(bare, "checked <home> yesterday")
+
 
 if __name__ == "__main__":
     unittest.main()

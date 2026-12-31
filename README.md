@@ -76,6 +76,31 @@ cargo build --release --manifest-path tools/layer3-fastscan/Cargo.toml
 
 ---
 
+## Adopt in Your Own Project (5-Minute Agent-Assisted Integration)
+
+Want to use these guardrails and Anti-Funes memory inside **your own repository** (with Claude Code, Codex, Antigravity, Cursor, or Copilot)? `scripts/init_workspace.py` installs a self-contained, reversible `.autopoiesis/` folder using **dry-run by default** and an end-to-end `--verify` smoke test:
+
+```bash
+# 1. Preview without touching any file (Level 1: Guards, Level 2: + Anti-Funes Memory, Level 3: + Telemetry & 95% CI)
+python3 ../autopoiesis/scripts/init_workspace.py --target . --level 2 --write-agent-rules AGENTS.md
+
+# 2. Apply and verify (2-step rollback: back up .autopoiesis/memory/ if needed, delete .autopoiesis/, and remove the delimited block in AGENTS.md)
+python3 ../autopoiesis/scripts/init_workspace.py --target . --level 2 --write-agent-rules AGENTS.md --apply --verify
+```
+
+Or hand the full copy-paste integration prompt (English + collapsible Spanish version for `3cucharadas.cl` readers) directly to your coding agent: **[`docs/INTEGRATION_PROMPT.md`](docs/INTEGRATION_PROMPT.md)**.
+
+### Platform & OS Compatibility
+
+| Component | Linux / WSL2 | macOS | Windows Native (PowerShell) | Verification Basis |
+|---|---|---|---|---|
+| **v3.4 Core Python CLIs & Bootstrap** (`init_workspace`, `anti_funes_shadow`, `closeout_tree_guard`, `model_self_diagnosis`, `scan_secret_literals`, `demo_v34`, `reproduce_v34`) | **Verified** | **Expected (POSIX stdlib)** | **Expected (stdlib)** | Pure Python 3.11+ stdlib (`sqlite3`, `pathlib`, `json`); live-verified on Linux |
+| **Portable Telemetry & Redaction** (`record_tool_telemetry`, `query_telemetry`, `redaction_primitives`, `session_recall_layer3`) | **Verified** (`fcntl`) | **Expected (POSIX `fcntl`)** | **Fallback implemented (`msvcrt` + `C:\Users\` redaction; pending native validation)** | Live-verified on Linux; non-POSIX `msvcrt`/no-`fcntl` path & Windows path redaction verified via unit simulation on Linux *(native macOS/Windows CI runners pending)* |
+| **Optional Rust Scanner** (`tools/layer3-fastscan`) | **Verified** | **Expected** (`cargo build --release`) | **Expected** (`cargo build --release`) | Zero-dependency Rust 2021 crate; compiled & tested on Linux |
+| **POSIX Shell Wrappers** (`scripts/*.sh`, `rotate_memory_logs.sh`) | **Verified** | **Partial** (`flock` requires Homebrew `util-linux`) | **WSL2 / Git Bash only** | POSIX Bash + `flock`; not required for Python Level 1–3 workflows |
+
+---
+
 ## Why `Autopoiesis v3.4` vs. Existing Agent Memory Architectures
 
 An honest **architectural comparison** across operational axes (no strawmen — external systems have real strengths for multi-tenant deployments and open-domain entity graphs). *Scope note:* external frameworks (**Mem0**, **Zep/Graphiti**, **Letta/MemGPT**, **A-MEM**) were **not** benchmarked head-to-head on our 48-case shadow suite, nor has `Autopoiesis v3.4` been evaluated on the full 500-question LongMemEval or LoCoMo benchmarks.
@@ -116,6 +141,7 @@ autopoiesis/
 │   ├── social-preview-1280x640.{svg,png}        # Open Graph social card (1280x640)
 │   └── architecture-v34.svg                     # Vector 4-plane cybernetic diagram
 ├── ARCHITECTURE.md                              # Cybernetic foundations (Ashby, Maturana/Varela, von Foerster, Thompson, Di Paolo) & RAPL math
+├── docs/INTEGRATION_PROMPT.md                   # Copy-paste agent integration prompt (EN + collapsible ES) & 3-level adoption guide
 ├── CHANGELOG.md · CITATION.cff · SECURITY.md · CONTRIBUTING.md
 ├── evals/longmemeval-penta/v1/cases.jsonl       # 48-case bi-temporal & abstention benchmark (8 clusters)
 ├── examples/
@@ -133,6 +159,7 @@ autopoiesis/
 │   ├── autopoiesis_longitudinal.py              # 10-migration longitudinal watch with auto rollback_candidate
 │   ├── query_telemetry.py · record_tool_telemetry.py · telemetry_provenance.py · rotate_memory_logs.sh
 │   ├── session_recall_layer3.py · redaction_primitives.py · scan_secret_literals.py
+│   ├── init_workspace.py                        # Zero-dependency 3-level workspace bootstrap (dry-run default + --apply + --verify)
 │   └── apply_github_repo_metadata.sh            # Reproducible gh CLI script for About / Homepage / Topics
 ├── specs/
 │   ├── migrations-watch.json                    # 10 monitored migrations across 7 families
@@ -143,7 +170,7 @@ autopoiesis/
     ├── test_v34_superiority_suite.py            # Unified Python + compiled Rust superiority assertions
     ├── test_anti_funes_shadow.py · test_recall_fts5_conformal.py · test_closeout_tree_guard.py
     ├── test_model_self_diagnosis.py · test_autopoiesis_longitudinal_public.py
-    └── test_layer3_rust_parity.py · test_telemetry_duckdb_and_hooks.py
+    └── test_layer3_rust_parity.py · test_telemetry_duckdb_and_hooks.py · test_init_workspace.py
 ```
 
 ---
@@ -152,7 +179,7 @@ autopoiesis/
 
 ```bash
 # 1. Fail-closed secret & private-IP sweep across all text, SVG, and config assets
-python3 scripts/scan_secret_literals.py --include-private-ips README.md ARCHITECTURE.md CHANGELOG.md CITATION.cff SECURITY.md CONTRIBUTING.md .github assets/logo-autopoiesis-light.svg assets/logo-autopoiesis-dark.svg assets/social-preview-1280x640.svg assets/architecture-v34.svg evals memory playbooks router scripts shared-references skills specs tools/layer3-fastscan/src tools/layer3-fastscan/Cargo.lock
+python3 scripts/scan_secret_literals.py --include-private-ips README.md ARCHITECTURE.md CHANGELOG.md CITATION.cff SECURITY.md CONTRIBUTING.md .github docs assets/logo-autopoiesis-light.svg assets/logo-autopoiesis-dark.svg assets/social-preview-1280x640.svg assets/architecture-v34.svg evals memory playbooks router scripts shared-references skills specs tools/layer3-fastscan/src tools/layer3-fastscan/Cargo.lock
 python3 scripts/scan_secret_literals.py examples tests
 
 # 2. Shell syntax verification (individually per script, failing on any error)

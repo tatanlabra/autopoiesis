@@ -11,7 +11,15 @@ SQL sellado (enable_external_access=false, lock_configuration=true).
 from __future__ import annotations
 
 import argparse
-import fcntl
+try:
+    import fcntl
+except ImportError:  # Windows native (no POSIX fcntl)
+    fcntl = None  # type: ignore[assignment]
+
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None  # type: ignore[assignment]
 import gzip
 import json
 import os
@@ -207,8 +215,21 @@ def _ingest_source_per_file(
     lock_fd: int | None = None
     if memory_dir.is_dir():
         try:
-            lock_fd = os.open(str(lock_file), os.O_CREAT | os.O_RDONLY, 0o600)
-            fcntl.flock(lock_fd, fcntl.LOCK_SH)
+            open_flags = os.O_CREAT | (os.O_RDONLY if fcntl is not None else os.O_RDWR)
+            lock_fd = os.open(str(lock_file), open_flags, 0o600)
+            if fcntl is not None:
+                fcntl.flock(lock_fd, fcntl.LOCK_SH)
+            elif msvcrt is not None:
+                deadline = time.monotonic() + 0.25
+                while True:
+                    try:
+                        os.lseek(lock_fd, 0, os.SEEK_SET)
+                        msvcrt.locking(lock_fd, msvcrt.LK_NBLCK, 1)
+                        break
+                    except OSError:
+                        if time.monotonic() >= deadline:
+                            raise
+                        time.sleep(0.01)
         except OSError:
             lock_failed = True
             if lock_fd is not None:
@@ -246,7 +267,11 @@ def _ingest_source_per_file(
     finally:
         if lock_fd is not None:
             try:
-                fcntl.flock(lock_fd, fcntl.LOCK_UN)
+                if fcntl is not None:
+                    fcntl.flock(lock_fd, fcntl.LOCK_UN)
+                elif msvcrt is not None:
+                    os.lseek(lock_fd, 0, os.SEEK_SET)
+                    msvcrt.locking(lock_fd, msvcrt.LK_UNLCK, 1)
             except OSError:
                 pass
             os.close(lock_fd)

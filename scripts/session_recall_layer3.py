@@ -40,7 +40,11 @@ DEFAULT_CODEX_ROOT = Path.home() / ".codex" / "sessions"
 DEFAULT_GEMINI_ROOT = Path.home() / ".gemini" / "antigravity-cli" / "brain"
 
 TAILNET_RE = re.compile(r"[A-Za-z0-9._-]+\.tail[0-9a-f]+\.ts\.net", re.I)
-HOME_RE = re.compile(r"(?:/home/[A-Za-z0-9._-]+|/Users/[A-Za-z0-9._-]+)")
+HOME_RE = re.compile(
+    r"(?i)(?:/home/[A-Za-z0-9._-]+|/Users/[A-Za-z0-9._-]+"
+    r"|[A-Za-z]:(?:\\+|/)Users(?:\\+|/)[A-Za-z0-9._-]+(?:\s+[A-Za-z0-9._-]+)*(?=(?:\\+|/))"
+    r"|[A-Za-z]:(?:\\+|/)Users(?:\\+|/)[A-Za-z0-9._-]+)"
+)
 WORD_RE = re.compile(r"[a-zA-Z0-9_áéíóúñÁÉÍÓÚÑ]{3,}")
 BLOCK_TYPES = ("text", "thinking", "tool_use", "tool_result")
 

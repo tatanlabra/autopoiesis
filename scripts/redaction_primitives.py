@@ -35,7 +35,10 @@ COOKIE_RE = re.compile(r"(?i)(cookie|set-cookie)\s*[:=]\s*[^\s;\"']+")
 TOKEN_PREFIX_RE = re.compile(r"\b(?:ghp_|glpat-|sk-)[A-Za-z0-9_\-\.\+/=]{16,}")
 RUT_RE = re.compile(r"\b(?:\d{1,2}\.\d{3}\.\d{3}|\d{7,8})-[\dkK]\b")
 ENV_PATH_RE = re.compile(r"(?i)(^|\s)([^\s]*\.env(?:\.[^\s]+)?)")
-PRIVATE_PATH_RE = re.compile(r"(/home/[^/\s]+/)(?:\.ssh|\.gnupg|\.config/Code/User)[^\s]*")
+PRIVATE_PATH_RE = re.compile(
+    r"(?i)((?:/home/[^/\s]+/|/Users/[^/\s]+/|[A-Za-z]:(?:\\+|/)Users(?:\\+|/)[^\\/\r\n\"']+?(?:\\+|/)))"
+    r"(?:\.ssh|\.gnupg|\.config(?:\\+|/)Code(?:\\+|/)User|AppData(?:\\+|/)(?:Roaming|Local)(?:\\+|/)Code(?:\\+|/)User)[^\s\"']*"
+)
 EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")
 PRIVATE_IP_RE = re.compile(
     r"(?:\b(?:10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[0-1])(?:\.\d{1,3}){2}"
@@ -86,7 +89,11 @@ SPACED_FLAG_SECRET_RE = re.compile(
 CLI_LONG_SECRET_RE = re.compile(
     r"(?i)(--(?:password|passwd|pass|token|api-key|secret|user)\s*[= ]\s*)(?:\"[^\"\r\n]+\"|'[^'\r\n]+'|[^\s\"'`]+)"
 )
-HOME_DIR_RE = re.compile(r"(?:/home/[A-Za-z0-9._-]+|/Users/[A-Za-z0-9._-]+)")
+HOME_DIR_RE = re.compile(
+    r"(?i)(?:/home/[A-Za-z0-9._-]+|/Users/[A-Za-z0-9._-]+"
+    r"|[A-Za-z]:(?:\\+|/)Users(?:\\+|/)[A-Za-z0-9._-]+(?:\s+[A-Za-z0-9._-]+)*(?=(?:\\+|/))"
+    r"|[A-Za-z]:(?:\\+|/)Users(?:\\+|/)[A-Za-z0-9._-]+)"
+)
 
 
 def elide_data_uris(text: str) -> str:
@@ -97,7 +104,7 @@ def elide_data_uris(text: str) -> str:
 
 
 def redact_strict(raw: Any) -> str:
-    """Apply full fail-closed redaction (JSON/YAML quoted secrets, PEM, JWT, glued CLI flags, Linux/macOS home dirs)."""
+    """Apply full fail-closed redaction (JSON/YAML quoted secrets, PEM, JWT, glued CLI flags, Linux/macOS/Windows home dirs)."""
     text = elide_data_uris(str(raw or ""))
     text = PEM_BLOCK_RE.sub("[PEM_PRIVATE_KEY_REDACTED]", text)
     text = PEM_TRUNCATED_RE.sub("[PEM_PRIVATE_KEY_REDACTED]", text)

@@ -15,7 +15,15 @@ Caracteristicas de diseño:
 
 from __future__ import annotations
 
-import fcntl
+try:
+    import fcntl
+except ImportError:  # Windows native (no POSIX fcntl)
+    fcntl = None  # type: ignore[assignment]
+
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None  # type: ignore[assignment]
 import hashlib
 import json
 import os
@@ -396,6 +404,29 @@ def adapt_codex_payload(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _try_lock_exclusive(fd: int) -> None:
+    """Acquire a non-blocking exclusive file lock (POSIX fcntl, Windows msvcrt, or no-op fallback)."""
+    if fcntl is not None:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return
+    if msvcrt is not None:
+        try:
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        except OSError as exc:
+            raise BlockingIOError(str(exc)) from exc
+
+
+def _unlock_fd(fd: int) -> None:
+    """Release file lock acquired by _try_lock_exclusive."""
+    if fcntl is not None:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        return
+    if msvcrt is not None:
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
+
 def _bump_drop_counter(memory_dir: Path, reason: str) -> None:
     drop_path = memory_dir / ".tool-telemetry-drops.json"
     lock_path = memory_dir / ".tool-telemetry-drops.lock"
@@ -403,7 +434,7 @@ def _bump_drop_counter(memory_dir: Path, reason: str) -> None:
     try:
         memory_dir.mkdir(parents=True, exist_ok=True)
         lock_fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
-        fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _try_lock_exclusive(lock_fd)
         cur: dict[str, int] = {}
         if drop_path.is_file():
             data = json.loads(drop_path.read_text(encoding="utf-8"))
@@ -419,7 +450,7 @@ def _bump_drop_counter(memory_dir: Path, reason: str) -> None:
     finally:
         if lock_fd is not None:
             try:
-                fcntl.flock(lock_fd, fcntl.LOCK_UN)
+                _unlock_fd(lock_fd)
             except OSError:
                 pass
             os.close(lock_fd)
@@ -445,7 +476,7 @@ def append_telemetry_locked(target_path: Path, record: dict[str, Any], budget_s:
     try:
         while True:
             try:
-                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                _try_lock_exclusive(lock_fd)
                 acquired = True
                 break
             except BlockingIOError:
@@ -463,7 +494,7 @@ def append_telemetry_locked(target_path: Path, record: dict[str, Any], budget_s:
     finally:
         if acquired:
             try:
-                fcntl.flock(lock_fd, fcntl.LOCK_UN)
+                _unlock_fd(lock_fd)
             except OSError:
                 pass
         os.close(lock_fd)
