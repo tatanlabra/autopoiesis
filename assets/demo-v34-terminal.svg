@@ -1,0 +1,282 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 540" width="920" height="540" role="img" aria-labelledby="termTitle termDesc">
+  <title id="termTitle">Autopoiesis v3.4.3 — Live CLI Verification and 3-Level Workspace Bootstrap</title>
+  <desc id="termDesc">Animated terminal showing real outputs from demo_v34_autopoiesis_memory.py (95.83% vs 39.58% Anti-Funes, 116 B retentive card, DAG closeout guard, 95% CI diagnosis, longitudinal watch) and init_workspace.py Level 2 verified installation.</desc>
+  <defs>
+    <linearGradient id="brandGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#64d8e9"/>
+      <stop offset="55%" stop-color="#a79cff"/>
+      <stop offset="100%" stop-color="#f1c75b"/>
+    </linearGradient>
+    <linearGradient id="progGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#64d8e9"/>
+      <stop offset="100%" stop-color="#a79cff"/>
+    </linearGradient>
+    <clipPath id="cardClip">
+      <rect x="0" y="0" width="920" height="540" rx="14"/>
+    </clipPath>
+  </defs>
+  <style>
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, 'Cascadia Code', Menlo, Monaco, Consolas, monospace;
+      font-variant-ligatures: none;
+    }
+    .sans {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif;
+    }
+    .cmd1 { animation: typeCmd1 16s steps(52, end) infinite; }
+    .cmd2 { animation: typeCmd2 16s steps(78, end) infinite; }
+    .r1 { animation: show_r1 16s ease-out infinite; }
+    .r2 { animation: show_r2 16s ease-out infinite; }
+    .r3 { animation: show_r3 16s ease-out infinite; }
+    .r4 { animation: show_r4 16s ease-out infinite; }
+    .r5 { animation: show_r5 16s ease-out infinite; }
+    .r6 { animation: show_r6 16s ease-out infinite; }
+    .sep { animation: show_sep 16s ease-out infinite; }
+    .r7 { animation: show_r7 16s ease-out infinite; }
+    .r8 { animation: show_r8 16s ease-out infinite; }
+    .r9 { animation: show_r9 16s ease-out infinite; }
+    .r10 { animation: show_r10 16s ease-out infinite; }
+    .r11 { animation: show_r11 16s ease-out infinite; }
+    .r12 { animation: show_r12 16s ease-out infinite; }
+    .live-dot { animation: pulseDot 2s ease-in-out infinite; }
+    .progress { transform-origin: 0px 0px; animation: progressBar 16s linear infinite; }
+        @keyframes typeCmd1 {
+      0%, 1.25% { clip-path: inset(0 100% 0 0); opacity: 1; }
+      9.38%, 96.25% { clip-path: inset(0 0% 0 0); opacity: 1; }
+      100% { clip-path: inset(0 0% 0 0); opacity: 0; }
+    }
+    @keyframes typeCmd2 {
+      0%, 43.12% { clip-path: inset(0 100% 0 0); opacity: 1; }
+      53.75%, 96.25% { clip-path: inset(0 0% 0 0); opacity: 1; }
+      100% { clip-path: inset(0 0% 0 0); opacity: 0; }
+    }
+    @keyframes show_r1 {
+      0%, 10.31% { opacity: 0; transform: translateY(4px); }
+      12.19%, 96.25% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(0); }
+    }
+    @keyframes show_r2 {
+      0%, 14.69% { opacity: 0; transform: translateY(4px); }
+      16.56%, 96.25% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(0); }
+    }
+    @keyframes show_r3 {
+      0%, 19.06% { opacity: 0; transform: translateY(4px); }
+      20.94%, 96.25% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(0); }
+    }
+    @keyframes show_r4 {
+      0%, 23.44% { opacity: 0; transform: translateY(4px); }
+      25.31%, 96.25% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(0); }
+    }
+    @keyframes show_r5 {
+      0%, 27.81% { opacity: 0; transform: translateY(4px); }
+      29.69%, 96.25% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(0); }
+    }
+    @keyframes show_r6 {
+      0%, 32.81% { opacity: 0; transform: translateY(4px); }
+      34.69%, 96.25% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(0); }
+    }
+    @keyframes show_sep {
+      0%, 40.31% { opacity: 0; transform: translateY(4px); }
+      42.19%, 96.25% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(0); }
+    }
+    @keyframes show_r7 {
+      0%, 55.31% { opacity: 0; transform: translateY(4px); }
+      57.19%, 96.25% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(0); }
+    }
+    @keyframes show_r8 {
+      0%, 59.69% { opacity: 0; transform: translateY(4px); }
+      61.56%, 96.25% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(0); }
+    }
+    @keyframes show_r9 {
+      0%, 63.44% { opacity: 0; transform: translateY(4px); }
+      65.31%, 96.25% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(0); }
+    }
+    @keyframes show_r10 {
+      0%, 67.19% { opacity: 0; transform: translateY(4px); }
+      69.06%, 96.25% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(0); }
+    }
+    @keyframes show_r11 {
+      0%, 70.94% { opacity: 0; transform: translateY(4px); }
+      72.81%, 96.25% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(0); }
+    }
+    @keyframes show_r12 {
+      0%, 75.31% { opacity: 0; transform: translateY(4px); }
+      77.19%, 96.25% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(0); }
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+    @keyframes progressBar {
+      0% { transform: scaleX(0); }
+      96% { transform: scaleX(1); opacity: 1; }
+      100% { transform: scaleX(1); opacity: 0.2; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .cmd1, .cmd2, .live-dot, .progress,
+      .r1, .r2, .r3, .r4, .r5, .r6, .sep, .r7, .r8, .r9, .r10, .r11, .r12 {
+        animation: none !important;
+        opacity: 1 !important;
+        transform: none !important;
+        clip-path: none !important;
+      }
+    }
+  </style>
+
+  <g clip-path="url(#cardClip)">
+    <!-- Terminal background -->
+    <rect x="0" y="0" width="920" height="540" fill="#0b1120"/>
+    <!-- Brand gradient top accent -->
+    <rect x="0" y="0" width="920" height="3.5" fill="url(#brandGrad)"/>
+
+    <!-- Window chrome -->
+    <rect x="0" y="3.5" width="920" height="39.5" fill="#111a2e"/>
+    <line x1="0" y1="43" x2="920" y2="43" stroke="#1e293b" stroke-width="1"/>
+    <circle cx="24" cy="23.5" r="5.2" fill="#f08ca3" opacity="0.9"/>
+    <circle cx="42" cy="23.5" r="5.2" fill="#f1c75b" opacity="0.9"/>
+    <circle cx="60" cy="23.5" r="5.2" fill="#34d399" opacity="0.9"/>
+    <text x="460" y="27.5" text-anchor="middle" fill="#cbd5e1" class="mono" font-size="12.5" font-weight="600">~/workspace  —  autopoiesis v3.4.3</text>
+
+    <!-- Live badge -->
+    <rect x="728" y="12" width="170" height="23" rx="11.5" fill="#0d2536" stroke="#64d8e9" stroke-opacity="0.45" stroke-width="1"/>
+    <circle cx="744" cy="23.5" r="3.5" fill="#34d399" class="live-dot"/>
+    <text x="756" y="27" fill="#64d8e9" class="mono" font-size="10.2" font-weight="600" letter-spacing="0.4">0 TOKENS · STDLIB</text>
+
+    <!-- ACT 1: 30-second reproducible verification demo -->
+    <g class="cmd1">
+      <text x="28" y="74" class="mono" font-size="13.5" font-weight="600"><tspan fill="#64d8e9">$</tspan><tspan dx="8" fill="#f8fafc">python3 examples/demo_v34_autopoiesis_memory.py</tspan></text>
+    </g>
+
+    <g class="r1">
+      <text x="28" y="103" class="mono" font-size="12.2">
+        <tspan fill="#a79cff" font-weight="600">[1/5]</tspan>
+        <tspan fill="#e2e8f0"> Anti-Funes bi-temporal: </tspan>
+        <tspan fill="#cbd5e1">2 facts + 1 tx-fix (append-only) · </tspan>
+        <tspan fill="#f1c75b" font-weight="600">card 116 B (&lt;= 2,048 B)</tspan>
+      </text>
+    </g>
+
+    <g class="r2">
+      <text x="28" y="129" class="mono" font-size="12.2">
+        <tspan fill="#64d8e9" font-weight="600">[2/5]</tspan>
+        <tspan fill="#e2e8f0"> LongMemEval-Penta (48): </tspan>
+        <tspan fill="#34d399" font-weight="700">95.83% vs 39.58%</tspan>
+        <tspan fill="#cbd5e1"> (+56.25 pp, 95% CI [+46.71, +65.79], ABS 100%)</tspan>
+      </text>
+    </g>
+
+    <g class="r3">
+      <text x="28" y="155" class="mono" font-size="12.2">
+        <tspan fill="#f08ca3" font-weight="600">[3/5]</tspan>
+        <tspan fill="#e2e8f0"> Closeout DAG Guard: </tspan>
+        <tspan fill="#f08ca3">caught open_cord</tspan>
+        <tspan fill="#cbd5e1"> · approved closed DAG · D2 graph (603 chars)</tspan>
+      </text>
+    </g>
+
+    <g class="r4">
+      <text x="28" y="181" class="mono" font-size="12.2">
+        <tspan fill="#a79cff" font-weight="600">[4/5]</tspan>
+        <tspan fill="#e2e8f0"> Model Self-Diagnosis: </tspan>
+        <tspan fill="#34d399" font-weight="600">SUFFICIENT</tspan>
+        <tspan fill="#cbd5e1"> · Miller +0.020 · </tspan>
+        <tspan fill="#64d8e9">ADOPT_B_NON_INFERIOR_CHEAPER</tspan>
+      </text>
+    </g>
+
+    <g class="r5">
+      <text x="28" y="207" class="mono" font-size="12.2">
+        <tspan fill="#f1c75b" font-weight="600">[5/5]</tspan>
+        <tspan fill="#e2e8f0"> Longitudinal Watch: </tspan>
+        <tspan fill="#34d399">9/10 healthy</tspan>
+        <tspan fill="#cbd5e1"> · </tspan>
+        <tspan fill="#f1c75b" font-weight="600">1 rollback_candidate (capa3_rust_fastscan 1.92x &lt; 2.0x)</tspan>
+      </text>
+    </g>
+
+    <g class="r6">
+      <rect x="28" y="223" width="864" height="28" rx="6" fill="#06281e" stroke="#34d399" stroke-opacity="0.42" stroke-width="1"/>
+      <text x="42" y="241.5" fill="#34d399" class="mono" font-size="12.2" font-weight="600">✓  ALL 5 v3.4 CYBERNETIC CAPABILITIES VERIFIED — 0 FILES LEFT BEHIND</text>
+    </g>
+
+    <!-- Section divider -->
+    <g class="sep">
+      <line x1="28" y1="271" x2="704" y2="271" stroke="#1e293b" stroke-width="1" stroke-dasharray="4 4"/>
+      <text x="892" y="274.5" text-anchor="end" fill="#64748b" class="mono" font-size="10" font-weight="600" letter-spacing="0.8">ADOPT IN ANY REPO (5 MIN)</text>
+    </g>
+
+    <!-- ACT 2: External workspace bootstrap -->
+    <g class="cmd2">
+      <text x="28" y="302" class="mono" font-size="13" font-weight="600"><tspan fill="#64d8e9">$</tspan><tspan dx="8" fill="#f8fafc">python3 ../autopoiesis/scripts/init_workspace.py --target . --level 2 --apply --verify</tspan></text>
+    </g>
+
+    <g class="r7">
+      <text x="28" y="331" class="mono" font-size="12.2">
+        <tspan fill="#64d8e9" font-weight="700">[APPLIED]</tspan>
+        <tspan fill="#e2e8f0"> Level 2 — Anti-Funes Shadow Memory -&gt; </tspan>
+        <tspan fill="#a79cff">.autopoiesis/</tspan>
+        <tspan fill="#94a3b8"> (5 files + manifest)</tspan>
+      </text>
+    </g>
+
+    <g class="r8">
+      <text x="42" y="357" class="mono" font-size="12.1">
+        <tspan fill="#34d399" font-weight="700">[OK]</tspan>
+        <tspan fill="#e2e8f0"> integrity_manifest_and_source_sha256</tspan>
+        <tspan fill="#94a3b8"> · 5/5 files matched trusted source</tspan>
+      </text>
+    </g>
+
+    <g class="r9">
+      <text x="42" y="382" class="mono" font-size="12.1">
+        <tspan fill="#34d399" font-weight="700">[OK]</tspan>
+        <tspan fill="#e2e8f0"> level1_secret_scan</tspan>
+        <tspan fill="#94a3b8"> · 0 secret literals or private IPs detected</tspan>
+      </text>
+    </g>
+
+    <g class="r10">
+      <text x="42" y="407" class="mono" font-size="12.1">
+        <tspan fill="#34d399" font-weight="700">[OK]</tspan>
+        <tspan fill="#e2e8f0"> level1_closeout_dag_guard</tspan>
+        <tspan fill="#94a3b8"> · open_rc=1 closed_rc=0 (open blocked, closed approved)</tspan>
+      </text>
+    </g>
+
+    <g class="r11">
+      <text x="42" y="432" class="mono" font-size="12.1">
+        <tspan fill="#34d399" font-weight="700">[OK]</tspan>
+        <tspan fill="#e2e8f0"> level2_anti_funes_bitemporal</tspan>
+        <tspan fill="#94a3b8"> · admitted=1 · </tspan>
+        <tspan fill="#f1c75b" font-weight="600">card=105 B (&lt;= 2,048 B)</tspan>
+      </text>
+    </g>
+
+    <g class="r12">
+      <rect x="28" y="449" width="864" height="28" rx="6" fill="#082433" stroke="#64d8e9" stroke-opacity="0.42" stroke-width="1"/>
+      <text x="42" y="467.5" fill="#64d8e9" class="mono" font-size="12.2" font-weight="600">✓  READY IN .autopoiesis/  ·  0 __pycache__  ·  reversible 2-step rollback documented</text>
+    </g>
+
+    <!-- Footer & animated timeline bar -->
+    <rect x="0" y="497" width="920" height="43" fill="#0f172a"/>
+    <line x1="0" y1="497" x2="920" y2="497" stroke="#1e293b" stroke-width="1"/>
+    <rect x="0" y="497" width="920" height="2.5" fill="url(#progGrad)" class="progress"/>
+    <text x="28" y="523" fill="#94a3b8" class="mono" font-size="11">github.com/tatanlabra/autopoiesis · v3.4.3</text>
+    <text x="892" y="523" text-anchor="end" fill="#64748b" class="sans" font-size="11">Generated from live CLI runs · 0 secrets · prefers-reduced-motion supported</text>
+  </g>
+
+  <!-- Crisp outer border -->
+  <rect x="0.5" y="0.5" width="919" height="539" rx="13.5" fill="none" stroke="#1e293b" stroke-width="1"/>
+</svg>

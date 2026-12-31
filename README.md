@@ -46,6 +46,12 @@ The memory stack mirrors Husserl/Thompson's three temporal modes: **Layer 1 / Re
 
 ## 30-Second Reproducible Quickstart
 
+<p align="center">
+  <img src="assets/demo-v34-terminal.svg" alt="Autopoiesis v3.4.3 — Live CLI Verification and 3-Level Workspace Bootstrap" width="100%"/>
+  <br/>
+  <sub><em>Vector terminal demo (13 KB) generated deterministically from real CLI runs via <code>scripts/render_terminal_demo_svg.py</code> · respects <code>prefers-reduced-motion</code>.</em></sub>
+</p>
+
 Zero API keys, zero Qdrant server, zero private data. Runs out of the box on **Python 3.11+ stdlib**:
 
 ```bash
@@ -139,7 +145,8 @@ autopoiesis/
 ├── assets/
 │   ├── logo-autopoiesis-{light,dark}.svg        # Cybernetic membrane emblem (auto light/dark)
 │   ├── social-preview-1280x640.{svg,png}        # Open Graph social card (1280x640)
-│   └── architecture-v34.svg                     # Vector 4-plane cybernetic diagram
+│   ├── architecture-v34.svg                     # Vector 4-plane cybernetic diagram
+│   └── demo-v34-terminal.svg                    # Animated vector terminal demo (generated from live CLI runs)
 ├── ARCHITECTURE.md                              # Cybernetic foundations (Ashby, Maturana/Varela, von Foerster, Thompson, Di Paolo) & RAPL math
 ├── docs/INTEGRATION_PROMPT.md                   # Copy-paste agent integration prompt (EN + collapsible ES) & 3-level adoption guide
 ├── CHANGELOG.md · CITATION.cff · CODE_OF_CONDUCT.md · SECURITY.md · CONTRIBUTING.md
@@ -160,6 +167,7 @@ autopoiesis/
 │   ├── query_telemetry.py · record_tool_telemetry.py · telemetry_provenance.py · rotate_memory_logs.sh
 │   ├── session_recall_layer3.py · redaction_primitives.py · scan_secret_literals.py
 │   ├── init_workspace.py                        # Zero-dependency 3-level workspace bootstrap (dry-run default + --apply + --verify)
+│   ├── render_terminal_demo_svg.py              # Reproducible animated SVG terminal generator (--check drift guard)
 │   └── apply_github_repo_metadata.sh            # Reproducible gh CLI script for About / Homepage / Topics
 ├── specs/
 │   ├── migrations-watch.json                    # 10 monitored migrations across 7 families
@@ -170,7 +178,7 @@ autopoiesis/
     ├── test_v34_superiority_suite.py            # Unified Python + compiled Rust superiority assertions
     ├── test_anti_funes_shadow.py · test_recall_fts5_conformal.py · test_closeout_tree_guard.py
     ├── test_model_self_diagnosis.py · test_autopoiesis_longitudinal_public.py
-    └── test_layer3_rust_parity.py · test_telemetry_duckdb_and_hooks.py · test_init_workspace.py
+    └── test_layer3_rust_parity.py · test_telemetry_duckdb_and_hooks.py · test_init_workspace.py · test_render_terminal_demo_svg.py
 ```
 
 ---
@@ -179,7 +187,7 @@ autopoiesis/
 
 ```bash
 # 1. Fail-closed secret & private-IP sweep across all text, SVG, and config assets
-python3 scripts/scan_secret_literals.py --include-private-ips README.md ARCHITECTURE.md CHANGELOG.md CITATION.cff CODE_OF_CONDUCT.md SECURITY.md CONTRIBUTING.md .github docs assets/logo-autopoiesis-light.svg assets/logo-autopoiesis-dark.svg assets/social-preview-1280x640.svg assets/architecture-v34.svg evals memory playbooks router scripts shared-references skills specs tools/layer3-fastscan/src tools/layer3-fastscan/Cargo.lock
+python3 scripts/scan_secret_literals.py --include-private-ips README.md ARCHITECTURE.md CHANGELOG.md CITATION.cff CODE_OF_CONDUCT.md SECURITY.md CONTRIBUTING.md .github docs assets/logo-autopoiesis-light.svg assets/logo-autopoiesis-dark.svg assets/social-preview-1280x640.svg assets/architecture-v34.svg assets/demo-v34-terminal.svg evals memory playbooks router scripts shared-references skills specs tools/layer3-fastscan/src tools/layer3-fastscan/Cargo.lock
 python3 scripts/scan_secret_literals.py examples tests
 
 # 2. Shell syntax verification (individually per script, failing on any error)
