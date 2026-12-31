@@ -129,8 +129,9 @@ for f in "${TARGETS[@]}"; do
 done
 
 # Limpieza de archivos antiguos: conservar solo ultimos KEEP_MONTHS meses
-cutoff=$(date -u -d "${KEEP_MONTHS} months ago" +%Y%m 2>/dev/null || \
-         date -u -v-"${KEEP_MONTHS}"m +%Y%m 2>/dev/null || echo "000000")
+# Anclar al dia 01 del mes UTC evita desbordamiento en dias 29-31 (p.ej. dic 31 - 3m -> oct 01)
+cutoff=$(date -u -d "$(date -u +%Y-%m-01) -${KEEP_MONTHS} months" +%Y%m 2>/dev/null || \
+         date -u -v1d -v-"${KEEP_MONTHS}"m +%Y%m 2>/dev/null || echo "000000")
 purged=0
 for archive in *.jsonl.*.gz; do
   [ -f "$archive" ] || continue
