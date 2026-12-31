@@ -18,7 +18,7 @@
 
 <br/>
 
-<img src="assets/architecture-v34.svg" alt="Autopoiesis v3.4 Operational Closure, Bi-Temporal Memory, and Falsifiable Verification Architecture" width="100%"/>
+<img src="assets/autopoiesis.webp" alt="Autopoiesis — self-maintaining cell inspecting itself and renewing its membrane with golden vesicles" width="100%"/>
 
 </div>
 
@@ -45,6 +45,10 @@ Before looking at code or theory, it helps to name the three everyday failure mo
 ### How `Autopoiesis v3.4` Approaches Each One
 
 Instead of trusting what a model *says* it did, **`Autopoiesis v3.4`** treats every memory rule, model preference, and Rust migration as a **falsifiable scientific hypothesis**—something a deterministic test must be able to prove wrong:
+
+<p align="center">
+  <img src="assets/architecture-v34.svg" alt="Autopoiesis v3.4 Operational Closure, Bi-Temporal Memory, and Falsifiable Verification Architecture" width="100%"/>
+</p>
 
 - **Circuit-breaker safety guards (`0` tokens, `< 150 ms`):** inspired by Rodney Brooks's *subsumption* idea (simple reflex layers protect the system before slower reasoning runs), fast local scripts scrub secrets and block unfinished work trees (`closeout_tree_guard.py`) before irreversible mistakes happen.
 - **Anti-Funes bi-temporal memory *(verified shadow track)*:** combines a fast, zero-LLM admission filter (inspired by A-MAC; scores type, novelty, traceability, and recency in 1.83 ms p95) with an append-only **bi-temporal** SQLite store—meaning every fact records both *when it was true in the real world* (`t_valid`/`t_invalid`) and *when the system learned or corrected it* (`t_created`/`t_expired`). At startup, the agent gets a compact active memory card capped at **2,048 bytes** (like a cockpit checklist) that keeps active rules *and* failed dead ends (`[-]`) so the team does not repeat old mistakes.
@@ -165,6 +169,8 @@ Every number below is tied to a runnable verifier in `examples/` or `tests/` —
 ```text
 autopoiesis/
 ├── assets/
+│   ├── autopoiesis.webp                         # 2.4:1 silent animated hero (1200x500, 5.5 s loop, optical-flow seam + vesicle relay)
+│   ├── autopoiesis-isometric.webp               # 30-degree isometric cell closing visual (1120x747)
 │   ├── logo-autopoiesis-{light,dark}.svg        # Cybernetic membrane emblem (auto light/dark)
 │   ├── social-preview-1280x640.{svg,png}        # Open Graph social card (1280x640)
 │   ├── architecture-v34.svg                     # Vector 4-plane cybernetic diagram
@@ -236,11 +242,15 @@ python3 examples/reproduce_part_v_stats.py
 
 ## Public vs. Private Boundary & Attribution
 
-This repository is exported exclusively through a staging, allowlist-driven, fail-closed privacy gate (`0` secrets, `0` personal paths, `0` internal hostnames, `0` private transcripts across all scannable text/SVG/lock files; binary raster previews like `assets/social-preview-1280x640.png` are generated directly from scanned SVG sources). Host-coupled local wiring (Qdrant/Ollama daemon units, desktop notifications, private handoffs, and provider credential files) intentionally remains outside this companion.
+This repository is exported exclusively through a staging, allowlist-driven, fail-closed privacy gate (`0` secrets, `0` personal paths, `0` internal hostnames, `0` private transcripts across all scannable text/SVG/lock files; binary raster previews like `assets/social-preview-1280x640.png` are generated directly from scanned SVG sources, and `assets/autopoiesis.webp` / `assets/autopoiesis-isometric.webp` are sanitized visual assets composed offline without private data). Host-coupled local wiring (Qdrant/Ollama daemon units, desktop notifications, private handoffs, and provider credential files) intentionally remains outside this companion.
 
 - Selected Layer 3 verbatim recall patterns (`elide_data_uris`, balanced block quotas, offset drill-down, zero-LLM SimHash sketches) were adapted in Python/Rust from [huggingface/funes](https://github.com/huggingface/funes) (Apache-2.0).
 - Comparative study of `7` open-source agent-memory & task-graph repositories informed this release: `huggingface/funes`, `beads`, `Zero-mem`, `HippoRAG`, `LongMemEval`, `A-MEM`, and `langmem`.
 - Primary theoretical & statistical references (22-work synthesis, see [ARCHITECTURE.md](ARCHITECTURE.md) and [CITATION.cff](CITATION.cff)): Borges (1944), Ashby (1956), Maturana & Varela (1980), Brooks (1986), von Foerster (2003), Di Paolo (2005), Thompson (2007), Shafer & Vovk (2007), Fernández/Maldonado/Gershenson (2014), Varela/Thompson/Rosch (2017), Angelopoulos & Bates (2023), Chen et al. / FrugalGPT (2023), Froese & Ikegami (2023), Packer et al. / MemGPT (2023), Miller (2024), Wu et al. / LongMemEval (2024), Chhikara et al. / Mem0 (2025), Rasmussen et al. / Zep (2025), Tomczyk (2025), Xu et al. / A-MEM (2025), Zönnchen & Socher (2025), Yolles (2026), and Zhang et al. / A-MAC (2026).
+
+<p align="center">
+  <img src="assets/autopoiesis-isometric.webp" alt="Autopoiesis — 30-degree isometric cell maintaining its membrane with wrench, thermometer, and budding golden vesicle" width="560"/>
+</p>
 
 > **v3.1 corollary:** the system is allowed to fail and fall back; it is not allowed to do so silently.  
 > **v3.2 corollary:** a system evolves for real only when its confidence intervals and rollback gates are allowed to prove your own migrations wrong.  
