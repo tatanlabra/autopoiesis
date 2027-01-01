@@ -188,6 +188,52 @@ class TestInitWorkspace(unittest.TestCase):
             self.assertIn("level=2", content2)
             self.assertIn("anti_funes_shadow.py", content2)
 
+    def test_g7_gitignore_example_closeout_layer3_and_install_skills(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "ext-repo"
+            target.mkdir()
+            res = _run_init(
+                "--target", str(target),
+                "--level", "3",
+                "--install-skills", ".agents/skills",
+                "--apply", "--verify", "--json",
+            )
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            payload = json.loads(res.stdout)
+            self.assertTrue(payload["ok"])
+            self.assertTrue((target / ".autopoiesis" / ".gitignore").is_file())
+            self.assertIn("memory/", (target / ".autopoiesis" / ".gitignore").read_text(encoding="utf-8"))
+            self.assertTrue((target / ".autopoiesis" / "examples" / "closeout.example.json").is_file())
+            self.assertTrue((target / ".autopoiesis" / "scripts" / "session_recall_layer3.py").is_file())
+            self.assertFalse((target / ".autopoiesis" / "scripts" / "memory_blocks_compiler.py").exists())
+            hooks_txt = (target / ".autopoiesis" / "examples" / "hooks-telemetry-template.json").read_text(encoding="utf-8")
+            self.assertNotIn("<REPO_ROOT>", hooks_txt)
+            self.assertIn("PENTA_SAFE_REPO_BUCKETS=ext-repo", hooks_txt)
+            for sk in ("autopoiesis-guards", "autopoiesis-memory", "autopoiesis-watch"):
+                self.assertTrue((target / ".agents" / "skills" / sk / "SKILL.md").is_file())
+            # P11: verify real CLI commands documented in all 3 skills execute cleanly from installed workspace
+            empty_l3 = Path(tmp) / "empty_l3"
+            empty_l3.mkdir()
+            for cmd in (
+                [sys.executable, "-B", str(target / ".autopoiesis/scripts/scan_secret_literals.py"), str(target / ".autopoiesis/scripts")],
+                [sys.executable, "-B", str(target / ".autopoiesis/scripts/closeout_tree_guard.py"), "--tree", str(target / ".autopoiesis/examples/closeout.example.json"), "--json"],
+                [sys.executable, "-B", str(target / ".autopoiesis/scripts/anti_funes_shadow.py"), "retentive-block", "--db", str(target / ".autopoiesis/memory/shadow.sqlite3"), "--max-bytes", "2048"],
+                [sys.executable, "-B", str(target / ".autopoiesis/scripts/session_recall_layer3.py"), "sessions", "--limit", "5", "--claude-root", str(empty_l3), "--codex-root", str(empty_l3), "--gemini-root", str(empty_l3)],
+                [sys.executable, "-B", str(target / ".autopoiesis/scripts/session_recall_layer3.py"), "scan", "rollback", "--limit", "5", "--claude-root", str(empty_l3), "--codex-root", str(empty_l3), "--gemini-root", str(empty_l3)],
+                [sys.executable, "-B", str(target / ".autopoiesis/scripts/model_self_diagnosis.py"), "record", "--performance-log", str(target / ".autopoiesis/memory/model-performance.jsonl"), "--arm", "claude:sonnet:medium:review", "--outcome", "success", "--cluster", "c1", "--evidence-ref", "test:pytest#5/5", "--json"],
+            ):
+                p_cmd = subprocess.run(cmd, capture_output=True, text=True, check=False)
+                self.assertEqual(p_cmd.returncode, 0, f"Skill command failed: {cmd}\n{p_cmd.stdout}\n{p_cmd.stderr}")
+            # Codex regression: locally modified skill must trigger collision without --force
+            sk_path = target / ".agents" / "skills" / "autopoiesis-guards" / "SKILL.md"
+            sk_path.write_text(sk_path.read_text(encoding="utf-8") + "\n# local edit\n", encoding="utf-8")
+            r_col = _run_init("--target", str(target), "--level", "3", "--install-skills", ".agents/skills", "--apply", "--json")
+            self.assertNotEqual(r_col.returncode, 0)
+            self.assertEqual(json.loads(r_col.stdout)["error_code"], "local_collisions")
+            # Standalone verify must also reject tampered skills
+            r_tamper = _run_init("--target", str(target), "--level", "3", "--verify", "--json")
+            self.assertNotEqual(r_tamper.returncode, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -18,14 +18,14 @@ The sections below formalize each of these five ideas with their theoretical sou
 
 ---
 
-## 1. Coupled Operational Closure & Borrowed Closure (No Anthropomorphic Autopoiesis)
+## 1. Human-Governed Verification Loop & Borrowed Closure (No Anthropomorphic Autopoiesis)
 
-Drawing on second-order cybernetics and enactive cognitive science — Ashby (1956), Maturana & Varela (1980), von Foerster (2003), Di Paolo (2005), Thompson (2007), Tomczyk (2025), and Yolles (2026) — an isolated LLM is **heteropoietic** (produced and bounded from the outside): it exhibits what Yolles (2026) interprets as *borrowed closure* (borrowing topology from its prompt and context window) and generates statistically plausible continuations rather than biological autopoiesis or Luhmannian *re-entry*.
+Informed by second-order cybernetics and enactive cognitive science — read directly in the local 22-work corpus (Ashby 1956; von Foerster 2003; Thompson 2007; Varela, Thompson & Rosch 2017; Tomczyk 2025; Yolles 2026) alongside secondary/literature citations (Maturana & Varela 1980; Brooks 1986; Di Paolo 2005) — an isolated LLM is **heteropoietic** (produced and bounded from the outside): it exhibits what Yolles (2026) interprets as *borrowed closure* (borrowing topology from its prompt and context window) and generates statistically plausible continuations rather than biological autopoiesis or Luhmannian *re-entry*.
 
-In **Autopoiesis**, *operational closure* is applied strictly as an **engineering analogy** for a closed verification loop across the coupled human-artifact system:
+In **Autopoiesis**, *operational closure* is used strictly as an **engineering analogy** for a **human-governed verification loop** across the coupled human-artifact system (not full autonomous closure, since promotion, rollback decisions, and shadow integration remain governed by human review):
 
 ```text
-{ Human Authority + Deterministic Brooks Guards + Agent Trident (Claude / Codex / Gemini) + Versioned Repository }
+{ Human Authority + Non-Suppressible Guards + Agent Trident (Claude / Codex / Gemini) + Versioned Repository }
 ```
 
 Every LLM output is treated as an unverified **candidate** (*Cybernetic Archivist* stance) until checked by an external oracle (tests, static checks, git state, hardware counters) or an independent peer reviewer.
@@ -38,28 +38,28 @@ Every LLM output is treated as an unverified **candidate** (*Cybernetic Archivis
 | *How do we block bad moves cheaply?* | **Law of Requisite Variety (`V(O) ≥ V(D) − V(R)`)** | Ashby (1956, `S.11/7`, `S.12/3–5`) | Cause-controlled pre-execution hooks (`D → R → T`) for hard risks + error-controlled closeout veto for reversible steps |
 | *How do we spot slow drift before failure?* | **Adaptivity near viability boundary (`∂η`)** | Ashby (1956, `S.10/3`); Di Paolo (2005) in Thompson (2007, Cap. 6) | 10-migration 95% CI watch detecting drift toward the boundary `∂η` of Ashby's acceptable state set `η` (`rollback_candidate`) before collapse |
 | *What deserves promotion vs forgetting?* | **Eigenbehaviors (`x* = f(x*)`) & *Memory without Record*** | von Foerster (2003, Caps. 1, 3, 11) | Rejecting Borges's *Funes* "dead storage"; heuristic classifier (`eigen_promoted` vs `staging_only` requiring multi-session recurrence or a falsified gate + discard condition; `build_retentive_block()` renders active rows and preserves falsified `[-]` branches) |
-| *How do past, present, and future work together?* | **Retention · Reminiscence · Protention** | Husserl / Varela in Thompson (2007, Cap. 11) | `<= 2 KB` active card retaining active + falsified (`[-]`) branches; on-demand FTS5/Layer 3 recall; `ROJO → VERDE` contracts |
+| *How do past, present, and future work together?* | **Active Context Card (Recollection / Retention) · Reminiscence · Protention** | Husserl / Varela in Thompson (2007, Cap. 11) | `<= 2 KB` active card (recollection when queried on demand; retention only when auto-injected at session start) preserving active + falsified (`[-]`) branches; on-demand FTS5/Layer 3 recall; `ROJO → VERDE` contracts |
 
 ---
 
-## 2. Four-Plane Anti-Funes Memory & Verification Stack
+## 2. Four-Plane Cumulative Architecture (Non-Suppressible Guards + Anti-Funes Core)
 
-### Plane 1 · Subsumption Guards (`0` tokens, `< 150 ms`)
-Inspired by Brooks's subsumption architecture (Varela, Thompson & Rosch 2017): viability invariants live in fast local scripts that never call an LLM:
-- `scripts/redaction_primitives.py` + `scripts/scan_secret_literals.py`: fail-closed secret and private-IP scrubbing.
-- `scripts/closeout_tree_guard.py`: validates DAG acyclicity, terminal states (`verified_green`, `falsified_discarded`, `deferred_governed`), git cleanliness (`--strict-git`), and exports `.d2` / `.svg` closure trees in `< 1 ms`.
+### Plane 1 · Non-Suppressible Guards (`0` tokens, `< 150 ms`)
+Uses cumulative layers with guards that cannot be suppressed by agent prompts or context (explicit operator environment overrides such as `PENTA_CLOSEOUT_GUARD=off` remain available only for human emergency rollback), taking Rodney Brooks's subsumption architecture (cited in Varela, Thompson & Rosch 2017) as **inspiration**: each lower level runs standalone without depending on upper layers, while upper layers call Level 1 guards directly as hard dependencies rather than autonomous concurrent activities:
+- `scripts/redaction_primitives.py` + `scripts/scan_secret_literals.py`: shared token-pattern table (`ghp_/gho_/github_pat_`, `AKIA/ASIA`, JWT, DB URLs with credentials, private keys, private IPs), fail-closed on unreadable/missing paths (`exit 2`), UTF-16/latin-1 decoding.
+- `scripts/closeout_tree_guard.py`: validates DAG acyclicity, structured `verification.ref` grammar (`cmd:...#exit`, `test:...#res`, `gate:...`, `file:...@sha256`), terminal dependency invariants (`verified_green` cannot depend on `deferred_governed`/`open`), git cleanliness (`--strict-git`), and exports `.d2` / `.svg` closure trees in `< 1 ms`.
 
 ### Plane 2 · Anti-Funes Bi-Temporal Core *(verified shadow track)* (`scripts/anti_funes_shadow.py`)
-Naive memory accumulates stale facts (*Funes el memorioso*, Borges 1944). LLM-heavy memory extractors pay 1–3 slow model calls per turn. `Autopoiesis v3.4` separates:
-- **0-LLM 4-signal A-MAC-inspired admission gate** (Zhang et al. 2026): type prior, lexical novelty, traceability, and recency — `1.83 ms` p95 (97.6% lower latency than LLM utility scoring).
-- **Append-only bi-temporal SQLite**: every fact carries both valid time (`t_valid`, `t_invalid`) and transaction time (`t_created`, `t_expired`) with monotonically increasing `version_seq`. Contradictions (`supersedes_id`) expire the prior transaction row (`t_expired = t_created`) and append a new row carrying `t_invalid = t_valid` so historical `(as_of, as_of_tx)` queries remain intact without physical `DELETE`; retroactive corrections append a new transaction version via `correct_fact_tx()`.
-- **Bounded active memory card (`<= 2,048 B` UTF-8)**: inspired by Husserl/Varela retention and MemGPT core blocks — retains active decisions, invariants, and *falsified* paths so agents do not reopen dead ends.
+Naive memory accumulates stale facts (*Funes el memorioso*, Borges 1944). LLM-heavy memory extractors pay 1–3 slow model calls per turn. `Autopoiesis` separates:
+- **0-LLM 4-signal A-MAC-inspired admission gate** (Zhang et al. 2026): type prior (strict enum), lexical novelty (any high-overlap candidate whose normalized text differs from an active record returns `conflict_requires_supersedes` rather than silently discarding it as duplicate), provenance grounding (note: without `source_excerpt`, signal `C` validates `source_ref` syntax rather than semantic corroboration), and recency. Zhang et al. (2026, Table 4) report that the LLM Utility signal accounts for `97.6%` of total A-MAC latency (`2,580` of `2,644 ms`) while achieving `31%` overall latency reduction vs. A-MEM; our deterministic 0-LLM approximation eliminates LLM calls on the write path (`anti_funes_shadow.py shadow-diff`: `~0.65 ms` p95 on `49` live events and `14.98 ms` p95 on `5,326` historical events across rotated `.gz` logs; historical `shadow-diff` shows `0` eigen promotions because legacy logs rarely record `session_id`).
+- **Append-only bi-temporal SQLite**: every fact carries canonical UTC (`Z`) valid time (`t_valid`, `t_invalid`) and transaction time (`t_created`, `t_expired`) with monotonically increasing `version_seq`. Contradictions (`supersedes_id`, validated to exist) expire the prior transaction row (`t_expired = t_created`) and append a new row carrying `t_invalid = t_valid` so historical `(as_of, as_of_tx)` queries remain intact without physical `DELETE`; default queries anchor `as_of = now` (UTC) so future-dated rules never displace today's active fact; re-ingesting an already-superseded `(memory_id, content_hash)` is idempotent and never revives it.
+- **Bounded active context card (`<= 2,048 B` UTF-8)**: reserves byte quotas for `Invariants [!]` and `Falsified Branches [-]` so recent decisions never starve critical constraints, neutralizes Markdown/newline injection on write and render, prioritizes `eigen_promoted` lessons (accumulated across distinct sessions), and prints an explicit omission notice when active items overflow.
 
 ### Plane 3 · Exact Local Recall, Split-Conformal Abstention *(exploratory, gated OFF)* & Layer 3 Rust (`scripts/recall_fts5_conformal.py`, `scripts/session_recall_layer3.py`, `tools/layer3-fastscan/`)
 - On a real developer memory corpus (`794` documents, `2,310` chunks × `1,024` dims = `9.02 MB` float32), exact NumPy cosine similarity runs in `0.79 ms` median (10.1× faster than local HTTP vector RPC) and SQLite FTS5 BM25 runs in `2.05 ms` (`9.66 ms` full local engine).
-- **Ranking and abstention are strictly decoupled:** query-normalized ratios collapse negative queries (a bad match still gets ratio `1.0`). Abstention uses finite-sample **Split-Conformal Prediction** (Shafer & Vovk 2007; Angelopoulos & Bates 2023) with Bonferroni split across `m = 2` branches (`alpha_branch = alpha / 2`):
+- **Ranking and abstention are strictly decoupled:** query-normalized ratios collapse negative queries (a bad match still gets ratio `1.0`). Abstention uses finite-sample **Split-Conformal Prediction** (secondary literature: Shafer & Vovk 2007; Angelopoulos & Bates 2023) with Bonferroni split across `m = 2` branches (`alpha_branch = alpha / 2`):
   - For `n` calibration negatives, order statistic `k = ceil((n + 1) * (1 - alpha_branch))`.
-  - When `alpha = 0.05` (`alpha_branch = 0.025`), `n = 15` gives `k = 16 > 15` → threshold `+inf` (honest fail-closed refusal). The exact finite minimum is **`n >= 39`** (`ceil(40 * 0.975) = 39`).
+  - When `alpha = 0.05` (`alpha_branch = 0.025`), `n = 15` gives `k = 16 > 15` → threshold `+inf` (honest fail-closed refusal). The exact finite minimum for calibration alone is **`n >= 39`** (`ceil(40 * 0.975) = 39`), plus a strictly **separate** blind test set (`>= 59` negatives to prove false-positive rate `<= 5%` at 95% confidence with 0 errors), under exchangeability of real queries.
 - **Layer 3 verbatim recall** provides on-demand transcript forensics with inline data-URI elision, balanced block quotas, zero-LLM SimHash sketches, and an optional zero-dependency Rust scanner (`tools/layer3-fastscan`) with 1-flag fallback (`PENTA_LAYER3_RUST_BIN=off`).
 
 ### Plane 4 · Second-Order Empirical Observation (`scripts/autopoiesis_longitudinal.py`, `scripts/model_self_diagnosis.py`, `scripts/query_telemetry.py`)

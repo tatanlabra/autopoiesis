@@ -95,7 +95,7 @@ def main() -> int:
         closed_tree = {
             "title": "DemoClosed",
             "nodes": [
-                {"id": "N1", "title": "Verify core", "status": "verified_green", "deps": [], "verification": {"kind": "test", "ref": "pytest 100%"}},
+                {"id": "N1", "title": "Verify core", "status": "verified_green", "deps": [], "verification": {"kind": "test", "ref": "test:pytest#100%"}},
                 {"id": "N2", "title": "Drop noisy branch", "status": "falsified_discarded", "deps": ["N1"], "reason": "Sub-threshold MDE"},
             ],
         }

@@ -97,7 +97,7 @@ class TestV34SuperioritySuite(unittest.TestCase):
         bad = ctg.validate_tree({"title": "Bad", "nodes": [{"id": "A", "title": "Open", "status": "open", "deps": []}]})
         good = ctg.validate_tree({
             "title": "Good",
-            "nodes": [{"id": "A", "title": "Done", "status": "verified_green", "deps": [], "verification": {"kind": "test", "ref": "ok"}}],
+            "nodes": [{"id": "A", "title": "Done", "status": "verified_green", "deps": [], "verification": {"kind": "test", "ref": "test:unit#0"}}],
         })
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         self.assertEqual(bad["status"], "FAIL")

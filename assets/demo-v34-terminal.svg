@@ -164,7 +164,7 @@
         <tspan fill="#a79cff" font-weight="600">[1/5]</tspan>
         <tspan fill="#e2e8f0"> Anti-Funes bi-temporal: </tspan>
         <tspan fill="#cbd5e1">2 facts + 1 tx-fix (append-only) · </tspan>
-        <tspan fill="#f1c75b" font-weight="600">card 116 B (&lt;= 2,048 B)</tspan>
+        <tspan fill="#f1c75b" font-weight="600">card 120 B (&lt;= 2,048 B)</tspan>
       </text>
     </g>
 
@@ -182,7 +182,7 @@
         <tspan fill="#f08ca3" font-weight="600">[3/5]</tspan>
         <tspan fill="#e2e8f0"> Closeout DAG Guard: </tspan>
         <tspan fill="#f08ca3">caught open_cord</tspan>
-        <tspan fill="#cbd5e1"> · approved closed DAG · D2 graph (603 chars)</tspan>
+        <tspan fill="#cbd5e1"> · approved closed DAG · D2 graph (608 chars)</tspan>
       </text>
     </g>
 
@@ -260,7 +260,7 @@
         <tspan fill="#34d399" font-weight="700">[OK]</tspan>
         <tspan fill="#e2e8f0"> level2_anti_funes_bitemporal</tspan>
         <tspan fill="#94a3b8"> · admitted=1 · </tspan>
-        <tspan fill="#f1c75b" font-weight="600">card=105 B (&lt;= 2,048 B)</tspan>
+        <tspan fill="#f1c75b" font-weight="600">card=109 B (&lt;= 2,048 B)</tspan>
       </text>
     </g>
 

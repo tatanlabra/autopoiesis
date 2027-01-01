@@ -20,6 +20,7 @@ import json
 import os
 import platform
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -39,7 +40,7 @@ LEVEL_FILES: dict[int, tuple[tuple[str, str], ...]] = {
     ),
     2: (
         ("scripts/anti_funes_shadow.py", "scripts/anti_funes_shadow.py"),
-        ("examples/memory_blocks_compiler.py", "scripts/memory_blocks_compiler.py"),
+        ("scripts/session_recall_layer3.py", "scripts/session_recall_layer3.py"),
     ),
     3: (
         ("scripts/record_tool_telemetry.py", "scripts/record_tool_telemetry.py"),
@@ -51,10 +52,55 @@ LEVEL_FILES: dict[int, tuple[tuple[str, str], ...]] = {
     ),
 }
 
+LEVEL_SKILLS: dict[int, tuple[str, ...]] = {
+    1: ("autopoiesis-guards",),
+    2: ("autopoiesis-guards", "autopoiesis-memory"),
+    3: ("autopoiesis-guards", "autopoiesis-memory", "autopoiesis-watch"),
+}
+
 LEVEL_LABELS = {
-    1: "Level 1 — Brooks Guards (secret scan + closed DAG verification)",
-    2: "Level 2 — Anti-Funes Shadow Memory (bi-temporal SQLite + <= 2 KB active card)",
+    1: "Level 1 — Non-Suppressible Guards (secret scan + closed DAG verification)",
+    2: "Level 2 — Anti-Funes Shadow Memory & Layer 3 Recall (bi-temporal SQLite + <= 2 KB active card)",
     3: "Level 3 — Operational Telemetry, Hooks Template & 95% CI Model Diagnosis",
+}
+
+DEFAULT_AUTOPOIESIS_GITIGNORE = (
+    "# Runtime shadow memory, telemetry logs, and Python caches (G7)\n"
+    "memory/\n"
+    "__pycache__/\n"
+    "*.pyc\n"
+    "*.pyo\n"
+    "*.sqlite*\n"
+    "*.jsonl*\n"
+)
+
+EXAMPLE_CLOSEOUT_JSON = {
+    "schema_version": 1,
+    "title": "Example Closed Task Tree",
+    "nodes": [
+        {
+            "id": "T1",
+            "title": "Run local secret scan and unit tests",
+            "status": "verified_green",
+            "deps": [],
+            "verification": {"kind": "command", "ref": "cmd:pytest -q#0"},
+        },
+        {
+            "id": "T2",
+            "title": "Discarded alternative kept for memory",
+            "status": "falsified_discarded",
+            "deps": ["T1"],
+            "reason": "Slower than baseline under paired benchmark",
+        },
+        {
+            "id": "T3",
+            "title": "Deferred follow-up with explicit gate",
+            "status": "deferred_governed",
+            "deps": ["T1"],
+            "unblock": "After external benchmark dataset is collected",
+            "owner": "human",
+        },
+    ],
 }
 
 MARKER_START_RE = re.compile(r"<!-- AUTOPOIESIS:START(?:\s+[^>]*)? -->")
@@ -173,10 +219,20 @@ def resolve_safe_rules_path(target_root: Path, rel_path: str) -> Path:
     return dest
 
 
-def inspect_existing_install(install_dir: Path, plan_files: list[tuple[str, str]]) -> dict[str, Any]:
-    """Check ownership and detect local modifications before overwriting an existing `.autopoiesis/`."""
+def inspect_existing_install(
+    install_dir: Path,
+    plan_files: list[tuple[str, str]],
+    planned_skills: list[tuple[str, Path, Path]] | None = None,
+    target_root: Path | None = None,
+) -> dict[str, Any]:
+    """Check ownership and detect local modifications before overwriting `.autopoiesis/` or installed skills."""
+    collisions: list[str] = []
     if not install_dir.exists():
-        return {"exists": False, "managed": True, "collisions": [], "manifest": None}
+        for _sk_name, _sk_src, sk_dst in (planned_skills or []):
+            if sk_dst.is_file():
+                rel_sk = sk_dst.relative_to(target_root).as_posix() if target_root else str(sk_dst)
+                collisions.append(f"{rel_sk} (pre-existing unmanaged skill file)")
+        return {"exists": False, "managed": True, "collisions": collisions, "manifest": None}
     if not install_dir.is_dir():
         raise ValueError(".autopoiesis exists and is not a directory.")
 
@@ -201,7 +257,11 @@ def inspect_existing_install(install_dir: Path, plan_files: list[tuple[str, str]
         }
 
     recorded = {str(entry.get("dest")): str(entry.get("sha256")) for entry in manifest["files"] if isinstance(entry, dict)}
-    collisions: list[str] = []
+    recorded_skills = {
+        str(entry.get("dest")): str(entry.get("sha256"))
+        for entry in (manifest.get("skills") or [])
+        if isinstance(entry, dict) and entry.get("sha256")
+    }
     for _src_rel, dest_rel in plan_files:
         dest_path = install_dir / dest_rel
         if dest_path.is_file():
@@ -210,7 +270,43 @@ def inspect_existing_install(install_dir: Path, plan_files: list[tuple[str, str]
                 collisions.append(f".autopoiesis/{dest_rel} (untracked pre-existing file)")
             elif cur_sha != recorded[dest_rel]:
                 collisions.append(f".autopoiesis/{dest_rel} (locally modified since install)")
+    for _sk_name, _sk_src, sk_dst in (planned_skills or []):
+        if sk_dst.is_file():
+            rel_sk = sk_dst.relative_to(target_root).as_posix() if target_root else str(sk_dst)
+            cur_sha = _sha256_file(sk_dst)
+            if rel_sk not in recorded_skills:
+                collisions.append(f"{rel_sk} (untracked pre-existing skill file)")
+            elif cur_sha != recorded_skills[rel_sk]:
+                collisions.append(f"{rel_sk} (locally modified skill file)")
     return {"exists": True, "managed": True, "collisions": collisions, "manifest": manifest}
+
+
+def _render_install_bytes(src_rel: str, src_path: Path, target_root: Path) -> bytes:
+    """Read source file bytes, templating target-specific hooks via parsed JSON + shlex.quote for shell safety."""
+    raw = src_path.read_bytes()
+    if src_rel == "examples/hooks-telemetry-template.json":
+        payload = json.loads(raw.decode("utf-8"))
+        safe_bucket = re.sub(r"[^A-Za-z0-9._-]", "-", target_root.name) or "workspace"
+        auto_root = (target_root / ".autopoiesis").as_posix()
+        script_q = shlex.quote(f"{auto_root}/scripts/record_tool_telemetry.py")
+        root_q = shlex.quote(auto_root)
+
+        def _rewrite(obj: Any) -> Any:
+            if isinstance(obj, dict):
+                return {k: _rewrite(v) for k, v in obj.items()}
+            if isinstance(obj, list):
+                return [_rewrite(v) for v in obj]
+            if isinstance(obj, str):
+                s = obj.replace("PENTA_SAFE_REPO_BUCKETS=penta-agent,demo-app", f"PENTA_SAFE_REPO_BUCKETS={safe_bucket}")
+                s = s.replace("<REPO_ROOT>/scripts/record_tool_telemetry.py", script_q)
+                s = s.replace("--root <REPO_ROOT>", f"--root {root_q}")
+                s = s.replace("Replace <REPO_ROOT> with your absolute checkout path.", f"Pre-templated for {auto_root}.")
+                return s
+            return obj
+
+        rendered = _rewrite(payload)
+        return (json.dumps(rendered, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    return raw
 
 
 def build_agent_rules_block(level: int) -> str:
@@ -221,25 +317,27 @@ def build_agent_rules_block(level: int) -> str:
         "",
         "Local modules live in `.autopoiesis/` (see `.autopoiesis/README.md` for full 2-step rollback instructions).",
         "",
-        "- **Before commits or handoffs (Level 1):** run fail-closed secret scan and verify closed execution DAGs:",
+        "- **Before commits or handoffs (Level 1):** run fail-closed secret scan and verify the real task closeout DAG (see `.autopoiesis/examples/closeout.example.json` for schema):",
         "  ```bash",
         f"  {py_cmd} .autopoiesis/scripts/scan_secret_literals.py .",
-        f"  {py_cmd} .autopoiesis/scripts/closeout_tree_guard.py --tree closeout.json --json",
+        f"  {py_cmd} .autopoiesis/scripts/closeout_tree_guard.py --tree .autopoiesis/memory/closeout.json --json",
         "  ```",
     ]
     if level >= 2:
         lines.extend(
             [
-                "- **Bi-temporal shadow memory (Level 2):** store decisions, invariants, and failed branches in `.autopoiesis/memory/shadow.sqlite3` (append-only, `<= 2,048 B` active startup card):",
+                "- **Bi-temporal shadow memory & Layer 3 recall (Level 2):** store decisions, invariants, and failed branches in `.autopoiesis/memory/shadow.sqlite3` (fail-closed secret check, conflict detection, `<= 2,048 B` active card, cross-agent handoff card):",
                 "  ```bash",
                 f"  {py_cmd} .autopoiesis/scripts/anti_funes_shadow.py retentive-block --db .autopoiesis/memory/shadow.sqlite3 --max-bytes 2048",
+                f"  {py_cmd} .autopoiesis/scripts/anti_funes_shadow.py add --db .autopoiesis/memory/shadow.sqlite3 --kind decision --title \"Rule\" --text \"...\" --check-conflicts --json",
+                f"  {py_cmd} .autopoiesis/scripts/anti_funes_shadow.py handoff-card --db .autopoiesis/memory/shadow.sqlite3",
                 "  ```",
             ]
         )
     if level >= 3:
         lines.extend(
             [
-                "- **Operational telemetry & 95% CI diagnosis (Level 3):** wire tool hooks from `.autopoiesis/examples/hooks-telemetry-template.json` into `.autopoiesis/memory/tool-telemetry.jsonl` and evaluate paired runs in `.autopoiesis/memory/model-performance.jsonl`:",
+                "- **Operational telemetry & 95% CI diagnosis (Level 3):** wire tool hooks from `.autopoiesis/examples/hooks-telemetry-template.json` into `.autopoiesis/memory/tool-telemetry.jsonl` and record/evaluate verified runs in `.autopoiesis/memory/model-performance.jsonl`:",
                 "  ```bash",
                 f"  {py_cmd} .autopoiesis/scripts/model_self_diagnosis.py --performance-log .autopoiesis/memory/model-performance.jsonl --json",
                 "  ```",
@@ -320,9 +418,22 @@ def verify_installation_integrity(install_dir: Path, level: int) -> tuple[bool, 
         if not rec or rec[0] != src_rel:
             return False, f"Manifest mismatch for .autopoiesis/{dest_rel}"
         actual_sha = _sha256_file(dest_path)
-        trusted_sha = _sha256_file(src_path)
+        expected_bytes = _render_install_bytes(src_rel, src_path, install_dir.parent)
+        trusted_sha = hashlib.sha256(expected_bytes).hexdigest()
         if actual_sha != rec[1] or actual_sha != trusted_sha:
             return False, f"Integrity mismatch (modified or tampered): .autopoiesis/{dest_rel}"
+    for sk_entry in manifest.get("skills") or []:
+        if not isinstance(sk_entry, dict):
+            continue
+        sk_dest_rel = str(sk_entry.get("dest") or "")
+        sk_name = str(sk_entry.get("name") or "")
+        sk_sha = str(sk_entry.get("sha256") or "")
+        sk_dst = install_dir.parent / sk_dest_rel
+        sk_src = REPO_ROOT / "skills" / sk_name / "SKILL.md"
+        if not sk_dst.is_file() or _is_reparse_or_symlink(sk_dst):
+            return False, f"Missing or unsafe installed skill: {sk_dest_rel}"
+        if not sk_src.is_file() or _sha256_file(sk_dst) != sk_sha or _sha256_file(sk_dst) != _sha256_file(sk_src):
+            return False, f"Skill integrity mismatch (modified or tampered): {sk_dest_rel}"
     return True, f"Verified {len(collect_plan_files(level))} installed files against manifest and trusted source"
 
 
@@ -370,7 +481,7 @@ def verify_installation(install_dir: Path, level: int) -> dict[str, Any]:
                         "title": "Verified step",
                         "status": "verified_green",
                         "deps": [],
-                        "verification": {"kind": "test", "ref": "smoke"},
+                        "verification": {"kind": "test", "ref": "test:smoke#0"},
                     }
                 ],
             }),
@@ -501,6 +612,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional relative path inside target (e.g. AGENTS.md, CLAUDE.md, GEMINI.md) to upsert a delimited Autopoiesis rules block.",
     )
     parser.add_argument(
+        "--install-skills",
+        default="",
+        metavar="REL_DIR",
+        help="Optional relative directory inside target (e.g. .agents/skills or .claude/skills) to install level-appropriate SKILL.md modules.",
+    )
+    parser.add_argument(
         "--verify",
         action="store_true",
         help="Run read-only end-to-end smoke checks against verified .autopoiesis/ modules (use standalone or with --apply).",
@@ -522,9 +639,23 @@ def main(argv: list[str] | None = None) -> int:
     try:
         target_root = resolve_safe_target(args.target)
         rules_paths = [resolve_safe_rules_path(target_root, rel) for rel in args.write_agent_rules]
+        skills_dir = resolve_safe_rules_path(target_root, args.install_skills) if args.install_skills else None
         plan_files = collect_plan_files(args.level)
     except ValueError as exc:
         return _fail("invalid_path_or_args", str(exc))
+
+    planned_skills: list[tuple[str, Path, Path]] = []
+    if skills_dir is not None:
+        for sk_name in LEVEL_SKILLS[args.level]:
+            sk_src = REPO_ROOT / "skills" / sk_name / "SKILL.md"
+            if not sk_src.is_file():
+                return _fail("missing_skill_source", f"Missing skill source: {sk_src}", rc=1)
+            sk_dst = skills_dir / sk_name / "SKILL.md"
+            try:
+                _validate_path_chain_inside(target_root, sk_dst)
+            except ValueError as exc:
+                return _fail("unsafe_skill_path", str(exc))
+            planned_skills.append((sk_name, sk_src, sk_dst))
 
     # Validate source files in autopoiesis repo before touching anything.
     missing_sources = [src for src, _ in plan_files if not (REPO_ROOT / src).is_file()]
@@ -536,10 +667,11 @@ def main(argv: list[str] | None = None) -> int:
         _validate_path_chain_inside(target_root, install_dir, allow_existing_file=False)
         for _src_rel, dest_rel in plan_files:
             _validate_path_chain_inside(target_root, install_dir / dest_rel)
-        for meta_name in ("install-manifest.json", "README.md"):
+        for meta_name in ("install-manifest.json", "README.md", ".gitignore"):
             _validate_path_chain_inside(target_root, install_dir / meta_name)
+        _validate_path_chain_inside(target_root, install_dir / "examples" / "closeout.example.json")
         _validate_path_chain_inside(target_root, install_dir / "memory", allow_existing_file=False)
-        install_state = inspect_existing_install(install_dir, plan_files)
+        install_state = inspect_existing_install(install_dir, plan_files, planned_skills, target_root)
     except ValueError as exc:
         return _fail("unsafe_install_path", str(exc))
 
@@ -594,6 +726,10 @@ def main(argv: list[str] | None = None) -> int:
             "target": str(target_root),
             "install_dir": str(install_dir),
             "files": planned_entries,
+            "skills": [
+                {"name": sk, "dest": dst.relative_to(target_root).as_posix()}
+                for sk, _src, dst in planned_skills
+            ],
             "collisions": install_state["collisions"],
             "agent_rules": agent_rules_actions,
             "rules_block_preview": rules_block if planned_rules else None,
@@ -637,13 +773,36 @@ def main(argv: list[str] | None = None) -> int:
     for src_rel, dest_rel in plan_files:
         src_path = REPO_ROOT / src_rel
         dest_path = install_dir / dest_rel
-        raw_bytes = src_path.read_bytes()
+        raw_bytes = _render_install_bytes(src_rel, src_path, target_root)
         _atomic_write_bytes(dest_path, raw_bytes, root=target_root)
         copied_records.append({
             "src": src_rel,
             "dest": dest_rel,
             "sha256": _sha256_file(dest_path),
             "bytes": len(raw_bytes),
+        })
+
+    # G7: Always write .autopoiesis/.gitignore and a valid closeout.example.json template.
+    _atomic_write_bytes(
+        install_dir / ".gitignore",
+        DEFAULT_AUTOPOIESIS_GITIGNORE.encode("utf-8"),
+        root=target_root,
+    )
+    _atomic_write_bytes(
+        install_dir / "examples" / "closeout.example.json",
+        (json.dumps(EXAMPLE_CLOSEOUT_JSON, indent=2) + "\n").encode("utf-8"),
+        root=target_root,
+    )
+
+    installed_skills: list[dict[str, Any]] = []
+    for sk_name, sk_src, sk_dst in planned_skills:
+        sk_bytes = sk_src.read_bytes()
+        _atomic_write_bytes(sk_dst, sk_bytes, root=target_root)
+        installed_skills.append({
+            "name": sk_name,
+            "dest": sk_dst.relative_to(target_root).as_posix(),
+            "sha256": _sha256_file(sk_dst),
+            "bytes": len(sk_bytes),
         })
 
     manifest = {
@@ -654,9 +813,11 @@ def main(argv: list[str] | None = None) -> int:
         "host_os": platform.system(),
         "python": platform.python_version(),
         "files": copied_records,
+        "skills": installed_skills,
         "rollback": {
             "posix": "rm -rf .autopoiesis",
             "powershell": "Remove-Item -Recurse -Force .autopoiesis",
+            "skills_note": "If you used --install-skills, also remove the installed autopoiesis-* folders from your skills directory.",
             "note": "Back up .autopoiesis/memory/ first if needed, and remove the delimited <!-- AUTOPOIESIS:START -->..<!-- AUTOPOIESIS:END --> block from your rules file.",
         },
     }
@@ -688,6 +849,7 @@ def main(argv: list[str] | None = None) -> int:
         "target": str(target_root),
         "install_dir": str(install_dir),
         "files": copied_records,
+        "skills": installed_skills,
         "agent_rules": agent_rules_actions,
         "verification": verification,
     }
