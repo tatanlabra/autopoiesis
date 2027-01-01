@@ -678,6 +678,53 @@ def _eval_memory_shadow(item: dict[str, Any], records: list[dict[str, Any]], now
     }
 
 
+def _resolve_metric_path(record: dict[str, Any], path: str) -> Any:
+    cur: Any = record
+    for part in path.split("."):
+        if isinstance(cur, dict) and part in cur:
+            cur = cur[part]
+        else:
+            return None
+    return cur
+
+
+def _eval_generic_threshold(item: dict[str, Any], records: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
+    """Generic numeric threshold evaluator so external repos can define custom migrations in migrations-watch.json."""
+    thr = item.get("thresholds") or {}
+    metric_path = str(thr.get("metric_path") or "").strip()
+    operator = str(thr.get("operator") or ">=").strip()
+    target_val = thr.get("threshold")
+    review_days = int(item.get("review_every_days") or 30)
+    if not metric_path or target_val is None:
+        return {"state": "review_due", "reason": "Migracion generica sin metric_path/threshold configurados.", "evidence": {}}
+
+    matched: list[tuple[dict[str, Any], float]] = []
+    for rec in records:
+        val = _resolve_metric_path(rec, metric_path)
+        if isinstance(val, (int, float)) and not isinstance(val, bool):
+            matched.append((rec, float(val)))
+    if not matched:
+        return {"state": "review_due", "reason": f"Sin mediciones para metric_path={metric_path}.", "evidence": {"metric_path": metric_path}}
+
+    latest_rec, latest_val = matched[-1]
+    age = _age_days(latest_rec, now)
+    t_num = float(target_val)
+    ops = {
+        "<=": latest_val <= t_num,
+        "<": latest_val < t_num,
+        ">=": latest_val >= t_num,
+        ">": latest_val > t_num,
+        "==": latest_val == t_num,
+    }
+    passed = ops.get(operator, False)
+    ev = {"metric_path": metric_path, "latest_value": latest_val, "operator": operator, "threshold": t_num, "age_days": age}
+    if not passed:
+        return {"state": "rollback_candidate", "reason": f"{metric_path}={latest_val} falla condicion {operator} {t_num}.", "evidence": ev}
+    if age > review_days:
+        return {"state": "review_due", "reason": f"Medicion {metric_path} vencida ({age}d > {review_days}d).", "evidence": ev}
+    return {"state": "healthy", "reason": f"{metric_path}={latest_val} cumple {operator} {t_num} (edad {age}d).", "evidence": ev}
+
+
 def evaluate_migrations_watch(
     *,
     watch_spec_path: Path = WATCH_SPEC_DEFAULT,
@@ -743,6 +790,8 @@ def evaluate_migrations_watch(
             res = _eval_model_performance(item, records, now_dt)
         elif family == "memory_shadow":
             res = _eval_memory_shadow(item, records, now_dt)
+        elif family == "generic_threshold":
+            res = _eval_generic_threshold(item, records, now_dt)
         else:
             res = _eval_loop_governance(item, records, now_dt)
         state = res["state"]
@@ -794,115 +843,145 @@ def _run_json_cmd(cmd: list[str], *, cwd: Path = ROOT, timeout: int = 120) -> tu
 
 
 def collect_v34_snapshot() -> dict[str, Any]:
-    """Collect live 0-quota metrics for closeout_governance, model_performance, and memory_shadow."""
+    """Collect live 0-quota metrics for closeout_governance, model_performance, and memory_shadow.
+
+    When executed in a sanitized public clone lacking private workspace collectors/fixtures,
+    reports explicit `status: skipped_private_collector` per section instead of emitting
+    misleading failure booleans.
+    """
     py = sys.executable
     now_iso = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     load_avg = [round(x, 2) for x in os.getloadavg()] if hasattr(os, "getloadavg") else [0.0, 0.0, 0.0]
 
     # 1) closeout_governance (0-quota probe on valid + open-cord fixtures + node guard test)
+    cg_reqs = [
+        ROOT / "contracts" / "fixtures" / "v33_closeout_valid.json",
+        ROOT / "contracts" / "fixtures" / "v33_closeout_open_cord.json",
+        ROOT / "tools" / "plan-board-mcp" / "test" / "closeout-guard-integration.test.mjs",
+    ]
+    cg_missing = [str(p.relative_to(ROOT)) for p in cg_reqs if not p.is_file()]
     cg: dict[str, Any] = {}
-    with tempfile.TemporaryDirectory() as td:
-        tmp_d2 = Path(td) / "probe.d2"
-        tmp_svg = Path(td) / "probe.svg"
-        rc_ok, d_ok = _run_json_cmd([
-            py, str(ROOT / "scripts" / "closeout_tree_guard.py"),
-            "--tree", str(ROOT / "contracts" / "fixtures" / "v33_closeout_valid.json"),
-            "--d2-out", str(tmp_d2),
-            "--render-svg", str(tmp_svg),
-            "--json",
-        ])
-        rc_open, d_open = _run_json_cmd([
-            py, str(ROOT / "scripts" / "closeout_tree_guard.py"),
-            "--tree", str(ROOT / "contracts" / "fixtures" / "v33_closeout_open_cord.json"),
-            "--json",
-        ])
-        svg_has_fo = True
-        if tmp_svg.is_file():
-            svg_has_fo = "foreignObject" in tmp_svg.read_text(encoding="utf-8", errors="ignore")
-        perf_log = ROOT / "memory" / "model-performance.jsonl"
-        lines_before = len(perf_log.read_text(encoding="utf-8").splitlines()) if perf_log.is_file() else 0
-        node_proc = subprocess.run(
-            ["node", "--test", str(ROOT / "tools" / "plan-board-mcp" / "test" / "closeout-guard-integration.test.mjs")],
-            cwd=ROOT, text=True, capture_output=True, check=False, timeout=60,
-        )
-        lines_after = len(perf_log.read_text(encoding="utf-8").splitlines()) if perf_log.is_file() else 0
-        cg = {
-            "guard_ms": (d_ok or {}).get("guard_ms") if rc_ok == 0 else None,
-            "open_cords_detected": bool(rc_open != 0 and len((d_open or {}).get("open_cords") or []) >= 1),
-            "svg_has_foreign_object": svg_has_fo,
-            "plan_board_guard_tests_passed": node_proc.returncode == 0,
-            "fail_closed_verified": node_proc.returncode == 0,
-            "canonical_test_pollution": max(0, lines_after - lines_before),
-        }
+    if cg_missing:
+        cg = {"status": "skipped_private_collector", "missing_private_files": cg_missing}
+    else:
+        with tempfile.TemporaryDirectory() as td:
+            tmp_d2 = Path(td) / "probe.d2"
+            tmp_svg = Path(td) / "probe.svg"
+            rc_ok, d_ok = _run_json_cmd([
+                py, str(ROOT / "scripts" / "closeout_tree_guard.py"),
+                "--tree", str(ROOT / "contracts" / "fixtures" / "v33_closeout_valid.json"),
+                "--d2-out", str(tmp_d2),
+                "--render-svg", str(tmp_svg),
+                "--json",
+            ])
+            rc_open, d_open = _run_json_cmd([
+                py, str(ROOT / "scripts" / "closeout_tree_guard.py"),
+                "--tree", str(ROOT / "contracts" / "fixtures" / "v33_closeout_open_cord.json"),
+                "--json",
+            ])
+            svg_has_fo = True
+            if tmp_svg.is_file():
+                svg_has_fo = "foreignObject" in tmp_svg.read_text(encoding="utf-8", errors="ignore")
+            perf_log = ROOT / "memory" / "model-performance.jsonl"
+            lines_before = len(perf_log.read_text(encoding="utf-8").splitlines()) if perf_log.is_file() else 0
+            node_proc = subprocess.run(
+                ["node", "--test", str(ROOT / "tools" / "plan-board-mcp" / "test" / "closeout-guard-integration.test.mjs")],
+                cwd=ROOT, text=True, capture_output=True, check=False, timeout=60,
+            )
+            lines_after = len(perf_log.read_text(encoding="utf-8").splitlines()) if perf_log.is_file() else 0
+            cg = {
+                "guard_ms": (d_ok or {}).get("guard_ms") if rc_ok == 0 else None,
+                "open_cords_detected": bool(rc_open != 0 and len((d_open or {}).get("open_cords") or []) >= 1),
+                "svg_has_foreign_object": svg_has_fo,
+                "plan_board_guard_tests_passed": node_proc.returncode == 0,
+                "fail_closed_verified": node_proc.returncode == 0,
+                "canonical_test_pollution": max(0, lines_after - lines_before),
+            }
 
     # 2) model_performance (0-quota self-diagnosis + model_router rank + direct harvester & bridge tests)
-    rc_diag, d_diag = _run_json_cmd([py, str(ROOT / "scripts" / "model_self_diagnosis.py"), "--json"])
-    rc_rank, d_rank = _run_json_cmd([py, str(ROOT / "scripts" / "model_router.py"), "rank", "--json"])
-    harv_test = subprocess.run(
-        [py, "-m", "pytest", "-q", str(ROOT / "tests" / "test_direct_session_telemetry.py")],
-        cwd=ROOT, text=True, capture_output=True, check=False, timeout=60,
-    )
-    bridge_test = subprocess.run(
-        [py, "-m", "pytest", "-q", str(ROOT / "tests" / "test_model_self_diagnosis.py")],
-        cwd=ROOT, text=True, capture_output=True, check=False, timeout=60,
-    )
-    suff_arms = sum(1 for a in ((d_diag or {}).get("arms") or []) if a.get("status") == "SUFFICIENT")
-    accepted_rows = int(((d_rank or {}).get("source_rows") or {}).get("accepted") or 0) if rc_rank == 0 else 0
-    mp = {
-        "sufficient_arms": suff_arms if rc_diag == 0 else 0,
-        "accepted_rank_rows": accepted_rows,
-        "zero_prompt_leak": harv_test.returncode == 0,
-        "idempotent_crash_recovery": harv_test.returncode == 0,
-        "zero_bridge_interference": bridge_test.returncode == 0,
-    }
+    mp_reqs = [
+        ROOT / "scripts" / "model_router.py",
+        ROOT / "tests" / "test_direct_session_telemetry.py",
+    ]
+    mp_missing = [str(p.relative_to(ROOT)) for p in mp_reqs if not p.is_file()]
+    if mp_missing:
+        mp = {"status": "skipped_private_collector", "missing_private_files": mp_missing}
+    else:
+        rc_diag, d_diag = _run_json_cmd([py, str(ROOT / "scripts" / "model_self_diagnosis.py"), "--json"])
+        rc_rank, d_rank = _run_json_cmd([py, str(ROOT / "scripts" / "model_router.py"), "rank", "--json"])
+        harv_test = subprocess.run(
+            [py, "-m", "pytest", "-q", str(ROOT / "tests" / "test_direct_session_telemetry.py")],
+            cwd=ROOT, text=True, capture_output=True, check=False, timeout=60,
+        )
+        bridge_test = subprocess.run(
+            [py, "-m", "pytest", "-q", str(ROOT / "tests" / "test_model_self_diagnosis.py")],
+            cwd=ROOT, text=True, capture_output=True, check=False, timeout=60,
+        )
+        suff_arms = sum(1 for a in ((d_diag or {}).get("arms") or []) if a.get("status") == "SUFFICIENT")
+        accepted_rows = int(((d_rank or {}).get("source_rows") or {}).get("accepted") or 0) if rc_rank == 0 else 0
+        mp = {
+            "sufficient_arms": suff_arms if rc_diag == 0 else 0,
+            "accepted_rank_rows": accepted_rows,
+            "zero_prompt_leak": harv_test.returncode == 0,
+            "idempotent_crash_recovery": harv_test.returncode == 0,
+            "zero_bridge_interference": bridge_test.returncode == 0,
+        }
 
     # 3) memory_shadow (0-quota A-MAC shadow-diff + LongMemEval-Penta + populated retentive-block + S14 git diff)
-    rc_sd, d_sd = _run_json_cmd([py, str(ROOT / "scripts" / "anti_funes_shadow.py"), "shadow-diff", "--json"])
-    rc_lm, d_lm = _run_json_cmd([
-        py, str(ROOT / "scripts" / "evaluate_longmemeval_penta.py"),
-        "--cases", str(ROOT / "evals" / "longmemeval-penta" / "v1" / "cases.jsonl"),
-        "--require-abs-stratum", "--json",
-    ])
-    with tempfile.TemporaryDirectory() as td:
-        tmp_db = Path(td) / "ret.sqlite"
-        tmp_in = Path(td) / "sample_cands.jsonl"
-        sample_rows = [
-            {
-                "memory_id": f"probe-{i:02d}",
-                "kind": "falsified_branch" if i < 3 else "decision",
-                "title": f"Muestra representativa {i:02d} para presionar tope retentivo de 2048 bytes",
-                "text": f"Evidencia operativa verificada #{i:02d} con contenido unico {i * 29} para validacion longitudinal.",
-                "source_ref": f"probe:{i}",
-                "session_ids": ["s1", "s2"],
-                "has_falsified_gate": True,
-                "discard_condition": f"Condicion de descarte {i}",
-                "t_valid": f"2026-12-{(i % 28) + 1:02d}T00:00:00Z",
-            }
-            for i in range(30)
-        ]
-        tmp_in.write_text("\n".join(json.dumps(r) for r in sample_rows) + "\n", encoding="utf-8")
-        rc_ing, _ = _run_json_cmd([
-            py, str(ROOT / "scripts" / "anti_funes_shadow.py"),
-            "ingest", "--db", str(tmp_db), "--input", str(tmp_in), "--json",
+    ms_reqs = [
+        ROOT / "memory" / "experience-events.jsonl",
+        ROOT / "scripts" / "experience_memory.py",
+    ]
+    ms_missing = [str(p.relative_to(ROOT)) for p in ms_reqs if not p.is_file()]
+    if ms_missing:
+        ms = {"status": "skipped_private_collector", "missing_private_files": ms_missing}
+    else:
+        rc_sd, d_sd = _run_json_cmd([py, str(ROOT / "scripts" / "anti_funes_shadow.py"), "shadow-diff", "--json"])
+        rc_lm, d_lm = _run_json_cmd([
+            py, str(ROOT / "scripts" / "evaluate_longmemeval_penta.py"),
+            "--cases", str(ROOT / "evals" / "longmemeval-penta" / "v1" / "cases.jsonl"),
+            "--require-abs-stratum", "--json",
         ])
-        rc_rb, d_rb = _run_json_cmd([
-            py, str(ROOT / "scripts" / "anti_funes_shadow.py"),
-            "retentive-block", "--db", str(tmp_db), "--max-bytes", "2048", "--json",
-        ])
-        ret_bytes_val = int((d_rb or {}).get("bytes_utf8") or 0) if (rc_ing == 0 and rc_rb == 0 and "[-]" in str((d_rb or {}).get("block") or "")) else 9999
-    diff_proc = subprocess.run(
-        ["git", "-C", str(ROOT), "diff", "--name-only", "HEAD", "--", "scripts/experience_memory.py"],
-        text=True, capture_output=True, check=False, timeout=15,
-    )
-    ci95 = ((d_lm or {}).get("paired_comparison") or {}).get("ci95_b_minus_a") or [None, None]
-    abs_acc = (((d_lm or {}).get("metrics") or {}).get("anti_funes") or {}).get("ABS_accuracy")
-    ms = {
-        "amac_p95_ms": (d_sd or {}).get("p95_ms_per_candidate") if rc_sd == 0 else None,
-        "retentive_bytes": ret_bytes_val,
-        "longmemeval_ci95_low_diff": ci95[0] if rc_lm == 0 else None,
-        "abs_accuracy": abs_acc if rc_lm == 0 else None,
-        "experience_memory_diff_empty": (diff_proc.returncode == 0 and diff_proc.stdout.strip() == ""),
-    }
+        with tempfile.TemporaryDirectory() as td:
+            tmp_db = Path(td) / "ret.sqlite"
+            tmp_in = Path(td) / "sample_cands.jsonl"
+            sample_rows = [
+                {
+                    "memory_id": f"probe-{i:02d}",
+                    "kind": "falsified_branch" if i < 3 else "decision",
+                    "title": f"Muestra representativa {i:02d} para presionar tope retentivo de 2048 bytes",
+                    "text": f"Evidencia operativa verificada #{i:02d} con contenido unico {i * 29} para validacion longitudinal.",
+                    "source_ref": f"probe:{i}",
+                    "session_ids": ["s1", "s2"],
+                    "has_falsified_gate": True,
+                    "discard_condition": f"Condicion de descarte {i}",
+                    "t_valid": f"2026-12-{(i % 28) + 1:02d}T00:00:00Z",
+                }
+                for i in range(30)
+            ]
+            tmp_in.write_text("\n".join(json.dumps(r) for r in sample_rows) + "\n", encoding="utf-8")
+            rc_ing, _ = _run_json_cmd([
+                py, str(ROOT / "scripts" / "anti_funes_shadow.py"),
+                "ingest", "--db", str(tmp_db), "--input", str(tmp_in), "--json",
+            ])
+            rc_rb, d_rb = _run_json_cmd([
+                py, str(ROOT / "scripts" / "anti_funes_shadow.py"),
+                "retentive-block", "--db", str(tmp_db), "--max-bytes", "2048", "--json",
+            ])
+            ret_bytes_val = int((d_rb or {}).get("bytes_utf8") or 0) if (rc_ing == 0 and rc_rb == 0 and "[-]" in str((d_rb or {}).get("block") or "")) else 9999
+        diff_proc = subprocess.run(
+            ["git", "-C", str(ROOT), "diff", "--name-only", "HEAD", "--", "scripts/experience_memory.py"],
+            text=True, capture_output=True, check=False, timeout=15,
+        )
+        ci95 = ((d_lm or {}).get("paired_comparison") or {}).get("ci95_b_minus_a") or [None, None]
+        abs_acc = (((d_lm or {}).get("metrics") or {}).get("anti_funes") or {}).get("ABS_accuracy")
+        ms = {
+            "amac_p95_ms": (d_sd or {}).get("p95_ms_per_candidate") if rc_sd == 0 else None,
+            "retentive_bytes": ret_bytes_val,
+            "longmemeval_ci95_low_diff": ci95[0] if rc_lm == 0 else None,
+            "abs_accuracy": abs_acc if rc_lm == 0 else None,
+            "experience_memory_diff_empty": (diff_proc.returncode == 0 and diff_proc.stdout.strip() == ""),
+        }
 
     return {
         "generated_at": now_iso,

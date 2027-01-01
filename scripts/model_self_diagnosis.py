@@ -324,6 +324,135 @@ def diagnose(
     }
 
 
+def record_performance_row(
+    log_path: Path,
+    *,
+    arm: str,
+    outcome: str,
+    cluster_id: str,
+    evidence_ref: str,
+    role: str = "general",
+    pair_id: str = "",
+    task_id: str = "",
+    provider: str = "",
+    model: str = "",
+    effort: str = "default",
+    latency_ms: float | None = None,
+    quality_score: float | None = None,
+    cost_usd: float | None = None,
+) -> dict[str, Any]:
+    """Append one canonical operational runtime row matching diagnose() schema (0600, append-only)."""
+    from datetime import UTC, datetime
+
+    norm_outcome = outcome.strip().lower()
+    if norm_outcome not in {"success", "ok", "fail", "error", "timeout", "partial"}:
+        raise ValueError(f"Unsupported outcome: {outcome}")
+    clean_ref = str(evidence_ref or "").strip()
+    import re as _re  # noqa: PLC0415
+
+    _valid_ev = bool(
+        _re.match(r"^(?:cmd:.+#0|test:.+#(?:0|pass|passed|ok|100%|\d+passed|\d+/\d+)|gate:[A-Za-z0-9_./:@=-]+#(?:0|pass|passed|ok|0rojo)|file:[^\s@#]+(?:@[A-Za-z0-9:_-]+|#L\d+(?:-L\d+)?)?|receipt:[^\s]+|commit:[0-9a-fA-F]{7,40}|human:.+)$", clean_ref, _re.IGNORECASE)
+    )
+    if not _valid_ev:
+        raise ValueError(
+            "evidence_ref must match structured passing grammar (cmd:<cmd>#0, test:<suite>#PASS|N/N, gate:<id>#0, file:<path>, commit:<sha>, human:<ref>)"
+        )
+    ok_flag = norm_outcome in {"success", "ok"}
+    canon_status = "success" if ok_flag else ("degraded" if norm_outcome == "partial" else "failure")
+    parts = [p.strip() for p in arm.split(":") if p.strip()]
+    eff_provider = provider or (parts[0] if len(parts) >= 1 else "custom")
+    eff_model = model or (parts[1] if len(parts) >= 2 else arm.strip())
+    eff_effort = effort if effort != "default" else (parts[2] if len(parts) >= 3 else "default")
+    eff_role = role if role != "general" else (parts[3] if len(parts) >= 4 else "general")
+    eff_cluster = cluster_id.strip() or "default-cluster"
+    eff_task = task_id.strip() or eff_cluster
+    eff_pair = pair_id.strip() or eff_task
+
+    row: dict[str, Any] = {
+        "schema_version": 1,
+        "timestamp": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "event_type": "runtime",
+        "source_mode": "operational_runtime",
+        "synthetic": False,
+        "provider": eff_provider,
+        "model": eff_model,
+        "role": eff_role,
+        "status": canon_status,
+        "task_id": eff_task,
+        "metadata": {
+            "effort": eff_effort,
+            "cluster_id": eff_cluster,
+            "pair_id": eff_pair,
+            "model_verified": True,
+            "evidence_ref": clean_ref,
+            "raw_outcome": norm_outcome,
+        },
+    }
+    if latency_ms is not None:
+        row["latency_ms"] = round(float(latency_ms), 2)
+    if quality_score is not None:
+        row["quality_score"] = round(float(quality_score), 4)
+    if cost_usd is not None:
+        row["cost_usd"] = round(float(cost_usd), 6)
+
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with log_path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    try:
+        os.chmod(log_path, 0o600)
+    except OSError:
+        pass
+    return row
+
+
+def _run_record_cli(argv: list[str]) -> int:
+    rp = argparse.ArgumentParser(
+        prog="model_self_diagnosis.py record",
+        description="Append an operational runtime observation to model-performance.jsonl",
+    )
+    rp.add_argument("--performance-log", type=Path, default=DEFAULT_PERFORMANCE_LOG)
+    rp.add_argument("--arm", required=True, help="Arm identifier (provider:model:effort:role)")
+    rp.add_argument("--outcome", required=True, choices=["success", "ok", "fail", "error", "timeout", "partial"])
+    rp.add_argument("--cluster", required=True, help="Task/session cluster ID for Miller clustered SE")
+    rp.add_argument(
+        "--evidence-ref",
+        required=True,
+        help="Structured verification evidence reference (e.g. test:pytest#0, gate:ci#PASS, human:review-1)",
+    )
+    rp.add_argument("--role", default="general")
+    rp.add_argument("--pair-id", default="")
+    rp.add_argument("--task-id", default="")
+    rp.add_argument("--provider", default="")
+    rp.add_argument("--model", default="")
+    rp.add_argument("--effort", default="default")
+    rp.add_argument("--latency-ms", type=float, default=None)
+    rp.add_argument("--quality-score", type=float, default=None)
+    rp.add_argument("--cost-usd", type=float, default=None)
+    rp.add_argument("--json", action="store_true", dest="json_output")
+    args = rp.parse_args(argv)
+    row = record_performance_row(
+        args.performance_log,
+        arm=args.arm,
+        outcome=args.outcome,
+        cluster_id=args.cluster,
+        evidence_ref=args.evidence_ref,
+        role=args.role,
+        pair_id=args.pair_id,
+        task_id=args.task_id,
+        provider=args.provider,
+        model=args.model,
+        effort=args.effort,
+        latency_ms=args.latency_ms,
+        quality_score=args.quality_score,
+        cost_usd=args.cost_usd,
+    )
+    if args.json_output:
+        print(json.dumps(row, ensure_ascii=False, indent=2))
+    else:
+        print(f"recorded arm={_arm_key(row)} status={row['status']} cluster={row['metadata']['cluster_id']} -> {args.performance_log}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Autodiagnóstico estadístico 0-cuota de modelos y esfuerzo (penta-agent v3.3)"
@@ -341,8 +470,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if raw_argv and raw_argv[0] == "record":
+        return _run_record_cli(raw_argv[1:])
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw_argv)
     report = diagnose(
         args.performance_log,
         min_samples=max(1, args.min_samples),
