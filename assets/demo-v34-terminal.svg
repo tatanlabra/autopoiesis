@@ -202,7 +202,7 @@
         <tspan fill="#e2e8f0"> Longitudinal Watch: </tspan>
         <tspan fill="#34d399">9/10 healthy</tspan>
         <tspan fill="#cbd5e1"> · </tspan>
-        <tspan fill="#f1c75b" font-weight="600">1 rollback_candidate (capa3_rust_fastscan 1.92x &lt; 2.0x)</tspan>
+        <tspan fill="#f1c75b" font-weight="600">1 rollback_candidate (synthetic demo fixture, not live workspace telemetry; capa3_rust_fastscan 1.92x &lt; 2.0x)</tspan>
       </text>
     </g>
 

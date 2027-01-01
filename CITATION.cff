@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you use Autopoiesis (formerly penta-agent), its Anti-Funes bi-temporal memory modules, or its empirical benchmarking protocol, please cite this repository."
 title: "Autopoiesis: Operational Closure, Bi-Temporal Memory, and Falsifiable Verification for Multi-Agent Systems"
-version: "3.4.0"
-date-released: "2026-12-30"
+version: "3.5.0"
+date-released: "2027-01-01"
 type: software
 license: MIT
 repository-code: "https://github.com/tatanlabra/autopoiesis"

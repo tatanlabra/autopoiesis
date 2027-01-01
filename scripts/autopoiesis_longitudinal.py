@@ -9,9 +9,11 @@ over time instead of degrading silently after a one-off benchmark.
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -478,39 +480,100 @@ def _eval_quota(item: dict[str, Any], quota_now: dict[str, Any]) -> dict[str, An
     return {"state": "healthy", "reason": f"Cuotas oficiales sanas ({avail}).", "evidence": evidence}
 
 
+def _latest_loop_attempt(records: list[dict[str, Any]], field: str) -> dict[str, Any] | None:
+    for row in reversed(records):
+        lc = row.get("loop_checks")
+        if isinstance(lc, dict) and field in lc:
+            return row
+    return _latest_attempt(records, "loop_checks")
+
+
+_HEX_COMMIT_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
+
+
+def _validate_loop_evidence(
+    ev: Any,
+    *,
+    now: datetime,
+    review_days: float,
+    label: str,
+) -> tuple[bool, str, float | None]:
+    """D2/A3.1: Require structured measurement evidence (strict str command/hex commit, measured_at, checked_count>=1, exit_code)."""
+    if not isinstance(ev, dict):
+        return False, f"{label}: no medido (declarado sin evidencia de medicion).", None
+    raw_cmd = ev.get("command")
+    raw_commit = ev.get("commit")
+    measured_at = ev.get("measured_at")
+    checked = ev.get("checked_count")
+    exit_code = ev.get("exit_code")
+    if (
+        not isinstance(raw_cmd, str) or not raw_cmd.strip()
+        or not isinstance(raw_commit, str) or not _HEX_COMMIT_RE.fullmatch(raw_commit.strip())
+        or set(raw_commit.strip().lower()) == {"0"}
+        or not isinstance(measured_at, str)
+        or not _is_nonneg_int(checked)
+        or not (isinstance(exit_code, int) and not isinstance(exit_code, bool))
+    ):
+        return False, f"{label}: no medido (evidencia incompleta o invalida; exige command str, measured_at ISO, commit hex, checked_count y exit_code).", None
+    ev_age = _days_since(measured_at, now)
+    if ev_age is None:
+        return False, f"{label}: no medido (fecha measured_at invalida o futura).", None
+    if int(checked) < 1:
+        return False, f"{label}: no medido (checked_count=0; cero elementos revisados).", ev_age
+    if ev_age > review_days:
+        return False, f"Evidencia de {label} vencida ({ev_age}d > {review_days}d).", ev_age
+    return True, "ok", ev_age
+
+
 def _eval_loop_governance(item: dict[str, Any], records: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
-    """Verify actual loop health signals (gold_v5 regressions, sensitive leaks, freshness, types)."""
+    """Verify actual loop health signals with mandatory measurement evidence (D2/A3.1)."""
     mid = str(item.get("id") or "")
     review_days = float(item.get("review_every_days", 7))
-    loop_attempt = _latest_attempt(records, "loop_checks")
 
     if mid == "s14_memory_panel_2pass":
+        loop_attempt = _latest_loop_attempt(records, "s14_sensitive_leaks")
         # Check sensitive leaks FIRST so stale gold_v5 can never mask a fresh leak.
         if loop_attempt is None or not isinstance(loop_attempt.get("loop_checks"), dict):
-            return {"state": "review_due", "reason": "S14 sin verificacion explicita de fugas (loop_checks) en la serie longitudinal.", "evidence": {}}
+            return {"state": "review_due", "reason": "S14 no medido: sin verificacion de fugas (loop_checks) en la serie longitudinal.", "evidence": {}}
         lc = loop_attempt["loop_checks"]
         leaks = lc.get("s14_sensitive_leaks")
         if not _is_nonneg_int(leaks):
             return {"state": "degraded_investigate", "reason": "Campo s14_sensitive_leaks ausente o invalido en loop_checks.", "evidence": lc}
         if leaks > 0:
             return {"state": "rollback_candidate", "reason": f"Fuga sensible detectada en extractos S14 ({leaks}).", "evidence": lc}
+        if lc.get("declared_without_evidence"):
+            return {"state": "review_due", "reason": "S14 no medido: registro declarado sin evidencia de medicion.", "evidence": lc}
+        s14_ev = lc.get("s14_evidence")
+        ev_ok, ev_reason, ev_age = _validate_loop_evidence(s14_ev, now=now, review_days=review_days, label="S14")
+        if not ev_ok:
+            return {"state": "review_due", "reason": ev_reason, "evidence": {"recorded_at": loop_attempt.get("recorded_at"), "s14_evidence": s14_ev}}
+        if int(s14_ev["exit_code"]) != 0:
+            return {"state": "degraded_investigate", "reason": f"S14 medicion fallo con exit_code={s14_ev['exit_code']}.", "evidence": s14_ev}
         loop_age = _days_since(loop_attempt.get("recorded_at"), now)
-        if loop_age is None or loop_age > review_days:
-            return {"state": "review_due", "reason": f"Verificacion de fugas S14 vencida ({loop_age}d > {review_days}d).", "evidence": {"loop_age_days": loop_age}}
+        eff_age = max(loop_age, ev_age) if (loop_age is not None and ev_age is not None) else None
+        if eff_age is None or eff_age > review_days:
+            return {"state": "review_due", "reason": f"Verificacion de fugas S14 vencida ({eff_age}d > {review_days}d).", "evidence": {"loop_age_days": eff_age, "s14_evidence": s14_ev}}
         gold_state, gold_reason, gold_ev = _check_gold_v5_status(records, now, review_days)
         if gold_state != "healthy":
-            return {"state": gold_state, "reason": f"S14: {gold_reason}", "evidence": gold_ev}
+            return {"state": gold_state, "reason": f"S14: {gold_reason}", "evidence": {**gold_ev, "s14_evidence": s14_ev}}
         maturity = item.get("maturity_gate_until")
         return {
             "state": "healthy",
-            "reason": f"S14 verificado (0 fugas sensibles, gold v5 0 fallos, edad {loop_age}d; ventana madurez hasta {maturity}).",
-            "evidence": {"loop_age_days": loop_age, "maturity_gate_until": maturity, **gold_ev},
+            "reason": f"S14 medido y verificado (0 fugas en {s14_ev['checked_count']} revisadas, gold v5 0 fallos, edad {eff_age}d; ventana madurez hasta {maturity}).",
+            "evidence": {"loop_age_days": eff_age, "maturity_gate_until": maturity, "s14_evidence": s14_ev, **gold_ev},
         }
 
     if mid == "csi_v2_atif_carril_b":
+        loop_attempt = _latest_loop_attempt(records, "csi_carril_b_regressions")
         if loop_attempt is None or not isinstance(loop_attempt.get("loop_checks"), dict):
-            return {"state": "review_due", "reason": "CSI v2 sin verificacion de lazo (loop_checks) registrada en la serie longitudinal.", "evidence": {}}
+            return {"state": "review_due", "reason": "CSI v2 no medido: sin verificacion de lazo (loop_checks) registrada en la serie longitudinal.", "evidence": {}}
         lc = loop_attempt["loop_checks"]
+        csi_ev = lc.get("csi_evidence")
+        if lc.get("csi_status") == "not_measured" or (
+            isinstance(csi_ev, dict) and csi_ev.get("checked_count") == 0 and csi_ev.get("exit_code") in (5, 124)
+        ):
+            reason_nm = (csi_ev.get("reason") if isinstance(csi_ev, dict) else None) or "not_measured"
+            return {"state": "review_due", "reason": f"CSI v2 no medido ({reason_nm}).", "evidence": {"recorded_at": loop_attempt.get("recorded_at"), "csi_evidence": csi_ev}}
         regs = lc.get("csi_carril_b_regressions")
         if not _is_nonneg_int(regs):
             return {"state": "degraded_investigate", "reason": "Campo csi_carril_b_regressions ausente o invalido en loop_checks.", "evidence": lc}
@@ -518,13 +581,21 @@ def _eval_loop_governance(item: dict[str, Any], records: list[dict[str, Any]], n
             return {"state": "rollback_candidate", "reason": "Regresion Carril B o fallo ATIF detectado en CSI v2.", "evidence": lc}
         if lc.get("atif_all_passed") is not True:
             return {"state": "degraded_investigate", "reason": "CSI v2 sin confirmacion booleana atif_all_passed=true.", "evidence": lc}
-        age = _days_since(loop_attempt.get("recorded_at"), now)
-        if age is None or age > review_days:
-            return {"state": "review_due", "reason": f"Verificacion CSI v2 vencida ({age}d > {review_days}d).", "evidence": {"age_days": age}}
+        if lc.get("declared_without_evidence"):
+            return {"state": "review_due", "reason": "CSI v2 no medido: registro declarado sin evidencia de medicion.", "evidence": lc}
+        ev_ok, ev_reason, ev_age = _validate_loop_evidence(csi_ev, now=now, review_days=review_days, label="CSI v2")
+        if not ev_ok:
+            return {"state": "review_due", "reason": ev_reason, "evidence": {"recorded_at": loop_attempt.get("recorded_at"), "csi_evidence": csi_ev}}
+        if int(csi_ev["exit_code"]) != 0:
+            return {"state": "rollback_candidate", "reason": f"Pruebas CSI v2 fallaron con exit_code={csi_ev['exit_code']}.", "evidence": csi_ev}
+        rec_age = _days_since(loop_attempt.get("recorded_at"), now)
+        eff_age = max(rec_age, ev_age) if (rec_age is not None and ev_age is not None) else None
+        if eff_age is None or eff_age > review_days:
+            return {"state": "review_due", "reason": f"Verificacion CSI v2 vencida ({eff_age}d > {review_days}d).", "evidence": {"age_days": eff_age, "csi_evidence": csi_ev}}
         return {
             "state": "healthy",
-            "reason": f"CSI v2 verificado (ATIF verde, 0 regresiones Carril B, edad {age}d).",
-            "evidence": {"age_days": age, **lc},
+            "reason": f"CSI v2 medido y verificado ({csi_ev['checked_count']} pruebas ATIF verdes, 0 regresiones Carril B, edad {eff_age}d).",
+            "evidence": {"age_days": eff_age, "csi_evidence": csi_ev},
         }
 
     return {"state": "review_due", "reason": f"Familia loop_governance sin verificador especifico para {mid}.", "evidence": {}}
@@ -543,6 +614,8 @@ def _eval_closeout_governance(item: dict[str, Any], records: list[dict[str, Any]
     if age is None or not isinstance(cg, dict) or "error" in cg:
         return {"state": "degraded_investigate", "reason": f"Registro closeout_governance invalido para {mid}.", "evidence": {"recorded_at": attempt.get("recorded_at")}}
     ev = {"recorded_at": attempt.get("recorded_at"), "age_days": age, **cg}
+    if cg.get("status") == "not_measured":
+        return {"state": "review_due", "reason": f"closeout_governance no medido ({cg.get('reason') or 'timeout_expired'}) para {mid}.", "evidence": ev}
 
     if mid == "closeout_tree_guard_d2":
         guard_ms = cg.get("guard_ms")
@@ -594,6 +667,8 @@ def _eval_model_performance(item: dict[str, Any], records: list[dict[str, Any]],
     if age is None or not isinstance(mp, dict) or "error" in mp:
         return {"state": "degraded_investigate", "reason": f"Registro model_performance invalido para {mid}.", "evidence": {"recorded_at": attempt.get("recorded_at")}}
     ev = {"recorded_at": attempt.get("recorded_at"), "age_days": age, **mp}
+    if mp.get("status") == "not_measured":
+        return {"state": "review_due", "reason": f"model_performance no medido ({mp.get('reason') or 'timeout_expired'}) para {mid}.", "evidence": ev}
 
     if mid == "runtime_model_self_diagnosis_paired_ci":
         accepted = mp.get("accepted_rank_rows")
@@ -641,6 +716,8 @@ def _eval_memory_shadow(item: dict[str, Any], records: list[dict[str, Any]], now
     if age is None or not isinstance(ms, dict) or "error" in ms:
         return {"state": "degraded_investigate", "reason": f"Registro memory_shadow invalido para {mid}.", "evidence": {"recorded_at": attempt.get("recorded_at")}}
     ev = {"recorded_at": attempt.get("recorded_at"), "age_days": age, **ms}
+    if ms.get("status") == "not_measured":
+        return {"state": "review_due", "reason": f"memory_shadow no medido ({ms.get('reason') or 'timeout_expired'}) para {mid}.", "evidence": ev}
 
     amac_p95 = ms.get("amac_p95_ms")
     ret_bytes = ms.get("retentive_bytes")
@@ -823,23 +900,336 @@ def evaluate_migrations_watch(
     }
 
 
-def _run_json_cmd(cmd: list[str], *, cwd: Path = ROOT, timeout: int = 120) -> tuple[int, dict[str, Any] | None]:
-    proc = subprocess.run(cmd, cwd=cwd, text=True, capture_output=True, check=False, timeout=timeout)
-    raw = (proc.stdout or "").strip()
-    if not raw:
-        return proc.returncode, None
+_IND_SECRET_PATTERNS = (
+    re.compile(r"\b(?:github_pat_[A-Za-z0-9_]{20,}|gh[opusr]_[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_\-\.\+/=]{16,}|sk-[A-Za-z0-9_\-\.\+/=]{16,})\b"),
+    re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
+    re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),
+    re.compile(r"\bxox[abprs]-[0-9A-Za-z-]{10,}\b"),
+    re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
+    re.compile(r"\bBearer\s+[A-Za-z0-9_\-\.\+/=]{16,}\b", re.IGNORECASE),
+    re.compile(r"\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqp|amqps|mssql)://[^/\s:@\"'`]{1,64}:([^/\s@\"'`]{4,128})@[^\s\"'`]+", re.IGNORECASE),
+    re.compile(r"\b(?:10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[0-1])(?:\.\d{1,3}){2}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\.\d{1,3}){2}(?!/(?:[0-2]?\d|3[01])\b))\b"),
+    re.compile(r"\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.tail[0-9a-f]{4,}\.ts\.net\b", re.IGNORECASE),
+)
+_IND_KV_SECRET_RE = re.compile(
+    r"(?i)(?:password|passwd|passphrase|secret|api[_-]?key|access[_-]?token|auth[_-]?token|private[_-]?key)\b['\"]?\s*[:=]\s*['\"]?([A-Za-z0-9_./+=-]{12,})['\"]?"
+)
+_IND_PLACEHOLDER_RE = re.compile(r"(?i)(?:redacted|placeholder|example|changeme|dummy|fixture_|abcdefgh1234|\$\{|<[^>]+>)")
+
+
+def _independent_secret_hits(text: str) -> int:
+    """Second independent secret detector for S14 (counts only; never returns matched strings)."""
+    if not text:
+        return 0
+    hits = 0
+    for rx in _IND_SECRET_PATTERNS:
+        for m in rx.finditer(text):
+            if m.lastindex and _IND_PLACEHOLDER_RE.search(m.group(1)):
+                continue
+            hits += 1
+    for m in _IND_KV_SECRET_RE.finditer(text):
+        val = m.group(1)
+        if not _IND_PLACEHOLDER_RE.search(val):
+            hits += 1
+    return hits
+
+
+def _git_head_short(repo_root: Path = ROOT) -> str:
     try:
-        return proc.returncode, json.loads(raw)
+        proc = subprocess.run(
+            ["git", "-C", str(repo_root), "rev-parse", "--short", "HEAD"],
+            text=True, capture_output=True, check=False, timeout=10,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return proc.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return "unknown"
+
+
+def measure_s14_sensitive_leaks(
+    *,
+    memory_dir: Path | None = None,
+    since_iso: str = "2026-12-05T00:00:00Z",
+    repo_root: Path = ROOT,
+) -> dict[str, Any]:
+    """D2/A3.2: Scan S14-approved memory excerpts (human + panel since 2026-12-05) with two independent detectors.
+
+    Records ONLY counts and structured provenance; never emits text or secret values.
+    """
+    mem = memory_dir or (repo_root / "memory")
+    decisions_path = mem / "review-decisions.jsonl"
+    receipts_dir = mem / "review-receipts"
+    events_path = mem / "experience-events.jsonl"
+    now_iso = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    commit_sha = _git_head_short(repo_root)
+    since_dt = _parse_iso(since_iso) or datetime(2026, 12, 5, tzinfo=UTC)
+
+    # 1) Map decision_sha256 -> context_id from review-receipts
+    ctx_by_sha: dict[str, str] = {}
+    read_errors = 0
+    if receipts_dir.is_dir():
+        for rec_p in sorted(receipts_dir.glob("*.json")):
+            try:
+                data = json.loads(rec_p.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                read_errors += 1
+                continue
+            for entry in (data.get("applied") or []):
+                if not isinstance(entry, dict):
+                    continue
+                cid = entry.get("context_id") or (entry.get("reversal") or {}).get("context_id")
+                dsha = entry.get("decision_sha256")
+                if cid and dsha:
+                    ctx_by_sha[str(dsha)] = str(cid)
+
+    # 2) Collect approved context_ids since 2026-12-05 (human & panel)
+    approved_cids: dict[str, str] = {}
+    unresolved_approvals = 0
+    if decisions_path.is_file():
+        try:
+            dec_lines = decisions_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        except OSError:
+            dec_lines = []
+            read_errors += 1
+        for ln in dec_lines:
+            if not ln.strip():
+                continue
+            try:
+                row = json.loads(ln)
+            except json.JSONDecodeError:
+                read_errors += 1
+                continue
+            if not isinstance(row, dict):
+                continue
+            if row.get("decision") != "approve" or row.get("status") != "applied":
+                continue
+            reviewer = str(row.get("reviewer") or "").strip().lower()
+            if reviewer not in {"human", "panel"}:
+                continue
+            t_dec = _parse_iso(row.get("decided_at") or row.get("recorded_at"))
+            if t_dec is None or t_dec < since_dt:
+                continue
+            cid = str(row.get("context_id") or ctx_by_sha.get(str(row.get("decision_sha256") or "")) or "").strip()
+            if cid:
+                approved_cids[cid] = reviewer
+            elif str(row.get("item_kind") or row.get("kind") or "").strip().lower() != "alias":
+                unresolved_approvals += 1
+
+    # 3) Load matching excerpts from experience-events.jsonl (+ rotated .gz siblings)
+    excerpts_by_cid: dict[str, list[str]] = {}
+    if approved_cids and mem.is_dir():
+        ev_sources = sorted(mem.glob(f"{events_path.name}.*.gz"))
+        if events_path.is_file():
+            ev_sources.append(events_path)
+        for src in ev_sources:
+            opener = gzip.open if src.suffix == ".gz" else open
+            try:
+                with opener(src, "rt", encoding="utf-8", errors="ignore") as fh:
+                    for raw in fh:
+                        if not raw.strip():
+                            continue
+                        try:
+                            ev = json.loads(raw)
+                        except json.JSONDecodeError:
+                            read_errors += 1
+                            continue
+                        if not isinstance(ev, dict):
+                            continue
+                        cid = str(ev.get("context_id") or ev.get("id") or "").strip()
+                        if cid not in approved_cids:
+                            continue
+                        parts = [
+                            str(ev.get(k) or "")
+                            for k in ("title", "summary", "decision", "outcome", "excerpt", "text")
+                            if ev.get(k)
+                        ]
+                        if parts:
+                            excerpts_by_cid.setdefault(cid, []).append("\n".join(parts))
+            except OSError:
+                read_errors += 1
+                continue
+
+    # 4) Run two independent detectors over every approved excerpt (counts ONLY)
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import scan_secret_literals as ssl  # noqa: PLC0415
+
+    checked_count = 0
+    human_checked = 0
+    panel_checked = 0
+    missing_excerpt_count = 0
+    leaked_items = 0
+    det1_hits = 0
+    det2_hits = 0
+    for cid, reviewer in sorted(approved_cids.items()):
+        blobs = excerpts_by_cid.get(cid)
+        if not blobs:
+            missing_excerpt_count += 1
+            continue
+        checked_count += 1
+        if reviewer == "human":
+            human_checked += 1
+        else:
+            panel_checked += 1
+        combined = "\n".join(blobs)
+        h1 = len(ssl.scan_text(Path("s14_excerpt.txt"), combined, include_private_ips=True))
+        h2 = _independent_secret_hits(combined)
+        det1_hits += h1
+        det2_hits += h2
+        if h1 > 0 or h2 > 0:
+            leaked_items += 1
+
+    # Fail closed if any approved item lacked a resolvable context_id/excerpt or any file had read/parse errors.
+    exit_code = 0 if (unresolved_approvals == 0 and missing_excerpt_count == 0 and read_errors == 0) else 1
+    return {
+        "s14_sensitive_leaks": leaked_items,
+        "s14_evidence": {
+            "command": f"autopoiesis_longitudinal.py measure-s14 --since {since_iso[:10]}",
+            "measured_at": now_iso,
+            "commit": commit_sha,
+            "approved_total": len(approved_cids) + unresolved_approvals,
+            "checked_count": checked_count,
+            "unresolved_approvals": unresolved_approvals,
+            "missing_excerpt_count": missing_excerpt_count,
+            "read_errors": read_errors,
+            "human_checked": human_checked,
+            "panel_checked": panel_checked,
+            "detector1_hits": det1_hits,
+            "detector2_hits": det2_hits,
+            "exit_code": exit_code,
+        },
+    }
+
+
+def measure_csi_carril_b(
+    *,
+    test_path: Path | None = None,
+    repo_root: Path = ROOT,
+    timeout: int = 60,
+) -> dict[str, Any]:
+    """D2/A3.3: Measure CSI v2 ATIF / Carril B regressions by actually running its test suite."""
+    tpath = test_path or (repo_root / "tests" / "test_csi_atif_graduated.py")
+    now_iso = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    commit_sha = _git_head_short(repo_root)
+    try:
+        rel_cmd = str(tpath.relative_to(repo_root))
+    except ValueError:
+        rel_cmd = str(tpath)
+    cmd_str = f"pytest -q -p no:cacheprovider {rel_cmd}"
+    if not tpath.is_file():
+        return {
+            "csi_status": "not_measured",
+            "atif_all_passed": None,
+            "csi_carril_b_regressions": 0,
+            "csi_evidence": {
+                "command": cmd_str,
+                "measured_at": now_iso,
+                "commit": commit_sha,
+                "checked_count": 0,
+                "passed_count": 0,
+                "failed_count": 0,
+                "exit_code": 5,
+                "reason": "missing_test_file",
+            },
+        }
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", str(tpath)],
+            cwd=repo_root,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=timeout,
+        )
+        rc = proc.returncode
+        out = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    except subprocess.TimeoutExpired:
+        return {
+            "csi_status": "not_measured",
+            "atif_all_passed": None,
+            "csi_carril_b_regressions": 0,
+            "csi_evidence": {
+                "command": cmd_str,
+                "measured_at": now_iso,
+                "commit": commit_sha,
+                "checked_count": 0,
+                "passed_count": 0,
+                "failed_count": 0,
+                "exit_code": 124,
+                "reason": "timeout_expired",
+            },
+        }
+    m_pass = re.search(r"(\d+)\s+passed", out)
+    m_fail = re.search(r"(\d+)\s+failed", out)
+    m_err = re.search(r"(\d+)\s+error", out)
+    passed = int(m_pass.group(1)) if m_pass else 0
+    failed = int(m_fail.group(1)) if m_fail else 0
+    errors = int(m_err.group(1)) if m_err else 0
+    checked = passed + failed + errors
+    regressions = failed + errors + (1 if (rc != 0 and failed == 0 and errors == 0 and checked > 0) else 0)
+    return {
+        "atif_all_passed": (rc == 0 and checked > 0 and regressions == 0),
+        "csi_carril_b_regressions": regressions,
+        "csi_evidence": {
+            "command": cmd_str,
+            "measured_at": now_iso,
+            "commit": commit_sha,
+            "checked_count": checked,
+            "passed_count": passed,
+            "failed_count": regressions,
+            "exit_code": rc,
+        },
+    }
+
+
+def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, path)
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def _run_cmd_safe(cmd: list[str], *, cwd: Path = ROOT, timeout: int = 120) -> tuple[int, str, str]:
+    try:
+        proc = subprocess.run(cmd, cwd=cwd, text=True, capture_output=True, check=False, timeout=timeout)
+        return proc.returncode, proc.stdout or "", proc.stderr or ""
+    except subprocess.TimeoutExpired:
+        return -124, "", f"timeout_expired ({timeout}s)"
+
+
+def _run_json_cmd(cmd: list[str], *, cwd: Path = ROOT, timeout: int = 120) -> tuple[int, dict[str, Any] | None]:
+    rc, stdout, _stderr = _run_cmd_safe(cmd, cwd=cwd, timeout=timeout)
+    if rc == -124:
+        return -124, {"status": "not_measured", "reason": "timeout_expired", "timeout_s": timeout}
+    raw = stdout.strip()
+    if not raw:
+        return rc, None
+    try:
+        return rc, json.loads(raw)
     except json.JSONDecodeError:
         idx = raw.rfind("\n{")
         if idx == -1:
             idx = raw.find("{")
         if idx != -1:
             try:
-                return proc.returncode, json.loads(raw[idx:])
+                return rc, json.loads(raw[idx:])
             except json.JSONDecodeError:
                 pass
-    return proc.returncode, None
+    return rc, None
 
 
 def collect_v34_snapshot() -> dict[str, Any]:
@@ -873,30 +1263,33 @@ def collect_v34_snapshot() -> dict[str, Any]:
                 "--d2-out", str(tmp_d2),
                 "--render-svg", str(tmp_svg),
                 "--json",
-            ])
+            ], timeout=20)
             rc_open, d_open = _run_json_cmd([
                 py, str(ROOT / "scripts" / "closeout_tree_guard.py"),
                 "--tree", str(ROOT / "contracts" / "fixtures" / "v33_closeout_open_cord.json"),
                 "--json",
-            ])
+            ], timeout=20)
             svg_has_fo = True
             if tmp_svg.is_file():
                 svg_has_fo = "foreignObject" in tmp_svg.read_text(encoding="utf-8", errors="ignore")
             perf_log = ROOT / "memory" / "model-performance.jsonl"
             lines_before = len(perf_log.read_text(encoding="utf-8").splitlines()) if perf_log.is_file() else 0
-            node_proc = subprocess.run(
+            node_rc, _, _ = _run_cmd_safe(
                 ["node", "--test", str(ROOT / "tools" / "plan-board-mcp" / "test" / "closeout-guard-integration.test.mjs")],
-                cwd=ROOT, text=True, capture_output=True, check=False, timeout=60,
+                cwd=ROOT, timeout=30,
             )
             lines_after = len(perf_log.read_text(encoding="utf-8").splitlines()) if perf_log.is_file() else 0
-            cg = {
-                "guard_ms": (d_ok or {}).get("guard_ms") if rc_ok == 0 else None,
-                "open_cords_detected": bool(rc_open != 0 and len((d_open or {}).get("open_cords") or []) >= 1),
-                "svg_has_foreign_object": svg_has_fo,
-                "plan_board_guard_tests_passed": node_proc.returncode == 0,
-                "fail_closed_verified": node_proc.returncode == 0,
-                "canonical_test_pollution": max(0, lines_after - lines_before),
-            }
+            if -124 in (rc_ok, rc_open, node_rc):
+                cg = {"status": "not_measured", "reason": "timeout_expired"}
+            else:
+                cg = {
+                    "guard_ms": (d_ok or {}).get("guard_ms") if rc_ok == 0 else None,
+                    "open_cords_detected": bool(rc_open != 0 and len((d_open or {}).get("open_cords") or []) >= 1),
+                    "svg_has_foreign_object": svg_has_fo,
+                    "plan_board_guard_tests_passed": node_rc == 0,
+                    "fail_closed_verified": node_rc == 0,
+                    "canonical_test_pollution": max(0, lines_after - lines_before),
+                }
 
     # 2) model_performance (0-quota self-diagnosis + model_router rank + direct harvester & bridge tests)
     mp_reqs = [
@@ -907,25 +1300,28 @@ def collect_v34_snapshot() -> dict[str, Any]:
     if mp_missing:
         mp = {"status": "skipped_private_collector", "missing_private_files": mp_missing}
     else:
-        rc_diag, d_diag = _run_json_cmd([py, str(ROOT / "scripts" / "model_self_diagnosis.py"), "--json"])
-        rc_rank, d_rank = _run_json_cmd([py, str(ROOT / "scripts" / "model_router.py"), "rank", "--json"])
-        harv_test = subprocess.run(
-            [py, "-m", "pytest", "-q", str(ROOT / "tests" / "test_direct_session_telemetry.py")],
-            cwd=ROOT, text=True, capture_output=True, check=False, timeout=60,
+        rc_diag, d_diag = _run_json_cmd([py, str(ROOT / "scripts" / "model_self_diagnosis.py"), "--json"], timeout=20)
+        rc_rank, d_rank = _run_json_cmd([py, str(ROOT / "scripts" / "model_router.py"), "rank", "--json"], timeout=20)
+        harv_rc, _, _ = _run_cmd_safe(
+            [py, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", str(ROOT / "tests" / "test_direct_session_telemetry.py")],
+            cwd=ROOT, timeout=30,
         )
-        bridge_test = subprocess.run(
-            [py, "-m", "pytest", "-q", str(ROOT / "tests" / "test_model_self_diagnosis.py")],
-            cwd=ROOT, text=True, capture_output=True, check=False, timeout=60,
+        bridge_rc, _, _ = _run_cmd_safe(
+            [py, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", str(ROOT / "tests" / "test_model_self_diagnosis.py")],
+            cwd=ROOT, timeout=30,
         )
-        suff_arms = sum(1 for a in ((d_diag or {}).get("arms") or []) if a.get("status") == "SUFFICIENT")
-        accepted_rows = int(((d_rank or {}).get("source_rows") or {}).get("accepted") or 0) if rc_rank == 0 else 0
-        mp = {
-            "sufficient_arms": suff_arms if rc_diag == 0 else 0,
-            "accepted_rank_rows": accepted_rows,
-            "zero_prompt_leak": harv_test.returncode == 0,
-            "idempotent_crash_recovery": harv_test.returncode == 0,
-            "zero_bridge_interference": bridge_test.returncode == 0,
-        }
+        if -124 in (rc_diag, rc_rank, harv_rc, bridge_rc):
+            mp = {"status": "not_measured", "reason": "timeout_expired"}
+        else:
+            suff_arms = sum(1 for a in ((d_diag or {}).get("arms") or []) if a.get("status") == "SUFFICIENT")
+            accepted_rows = int(((d_rank or {}).get("source_rows") or {}).get("accepted") or 0) if rc_rank == 0 else 0
+            mp = {
+                "sufficient_arms": suff_arms if rc_diag == 0 else 0,
+                "accepted_rank_rows": accepted_rows,
+                "zero_prompt_leak": harv_rc == 0,
+                "idempotent_crash_recovery": harv_rc == 0,
+                "zero_bridge_interference": bridge_rc == 0,
+            }
 
     # 3) memory_shadow (0-quota A-MAC shadow-diff + LongMemEval-Penta + populated retentive-block + S14 git diff)
     ms_reqs = [
@@ -936,12 +1332,12 @@ def collect_v34_snapshot() -> dict[str, Any]:
     if ms_missing:
         ms = {"status": "skipped_private_collector", "missing_private_files": ms_missing}
     else:
-        rc_sd, d_sd = _run_json_cmd([py, str(ROOT / "scripts" / "anti_funes_shadow.py"), "shadow-diff", "--json"])
+        rc_sd, d_sd = _run_json_cmd([py, str(ROOT / "scripts" / "anti_funes_shadow.py"), "shadow-diff", "--json"], timeout=60)
         rc_lm, d_lm = _run_json_cmd([
             py, str(ROOT / "scripts" / "evaluate_longmemeval_penta.py"),
             "--cases", str(ROOT / "evals" / "longmemeval-penta" / "v1" / "cases.jsonl"),
             "--require-abs-stratum", "--json",
-        ])
+        ], timeout=60)
         with tempfile.TemporaryDirectory() as td:
             tmp_db = Path(td) / "ret.sqlite"
             tmp_in = Path(td) / "sample_cands.jsonl"
@@ -949,8 +1345,8 @@ def collect_v34_snapshot() -> dict[str, Any]:
                 {
                     "memory_id": f"probe-{i:02d}",
                     "kind": "falsified_branch" if i < 3 else "decision",
-                    "title": f"Muestra representativa {i:02d} para presionar tope retentivo de 2048 bytes",
-                    "text": f"Evidencia operativa verificada #{i:02d} con contenido unico {i * 29} para validacion longitudinal.",
+                    "title": f"Subsistema alpha_{i:02d} beta_{i:02d} tope retentivo",
+                    "text": f"Regla aislada para componente_x{i:02d} en modulo_y{i:02d} con parametro_z{i:02d} verificado.",
                     "source_ref": f"probe:{i}",
                     "session_ids": ["s1", "s2"],
                     "has_falsified_gate": True,
@@ -963,25 +1359,39 @@ def collect_v34_snapshot() -> dict[str, Any]:
             rc_ing, _ = _run_json_cmd([
                 py, str(ROOT / "scripts" / "anti_funes_shadow.py"),
                 "ingest", "--db", str(tmp_db), "--input", str(tmp_in), "--json",
-            ])
+            ], timeout=60)
             rc_rb, d_rb = _run_json_cmd([
                 py, str(ROOT / "scripts" / "anti_funes_shadow.py"),
                 "retentive-block", "--db", str(tmp_db), "--max-bytes", "2048", "--json",
-            ])
+            ], timeout=60)
             ret_bytes_val = int((d_rb or {}).get("bytes_utf8") or 0) if (rc_ing == 0 and rc_rb == 0 and "[-]" in str((d_rb or {}).get("block") or "")) else 9999
-        diff_proc = subprocess.run(
+        diff_rc, diff_out, _ = _run_cmd_safe(
             ["git", "-C", str(ROOT), "diff", "--name-only", "HEAD", "--", "scripts/experience_memory.py"],
-            text=True, capture_output=True, check=False, timeout=15,
+            cwd=ROOT, timeout=15,
         )
-        ci95 = ((d_lm or {}).get("paired_comparison") or {}).get("ci95_b_minus_a") or [None, None]
-        abs_acc = (((d_lm or {}).get("metrics") or {}).get("anti_funes") or {}).get("ABS_accuracy")
-        ms = {
-            "amac_p95_ms": (d_sd or {}).get("p95_ms_per_candidate") if rc_sd == 0 else None,
-            "retentive_bytes": ret_bytes_val,
-            "longmemeval_ci95_low_diff": ci95[0] if rc_lm == 0 else None,
-            "abs_accuracy": abs_acc if rc_lm == 0 else None,
-            "experience_memory_diff_empty": (diff_proc.returncode == 0 and diff_proc.stdout.strip() == ""),
-        }
+        if -124 in (rc_sd, rc_lm, rc_ing, rc_rb, diff_rc):
+            ms = {"status": "not_measured", "reason": "timeout_expired"}
+        else:
+            ci95 = ((d_lm or {}).get("paired_comparison") or {}).get("ci95_b_minus_a") or [None, None]
+            abs_acc = (((d_lm or {}).get("metrics") or {}).get("anti_funes") or {}).get("ABS_accuracy")
+            ms = {
+                "amac_p95_ms": (d_sd or {}).get("p95_ms_per_candidate") if rc_sd == 0 else None,
+                "retentive_bytes": ret_bytes_val,
+                "longmemeval_ci95_low_diff": ci95[0] if rc_lm == 0 else None,
+                "abs_accuracy": abs_acc if rc_lm == 0 else None,
+                "experience_memory_diff_empty": (diff_rc == 0 and diff_out.strip() == ""),
+            }
+
+    # 4) loop_checks (real S14 2-detector leak scan + real CSI ATIF test run when private files exist)
+    loop_checks: dict[str, Any] | None = None
+    has_s14 = (ROOT / "memory" / "review-decisions.jsonl").is_file() and (ROOT / "memory" / "experience-events.jsonl").is_file()
+    has_csi = (ROOT / "tests" / "test_csi_atif_graduated.py").is_file()
+    if has_s14 or has_csi:
+        loop_checks = {}
+        if has_s14:
+            loop_checks.update(measure_s14_sensitive_leaks(repo_root=ROOT))
+        if has_csi:
+            loop_checks.update(measure_csi_carril_b(repo_root=ROOT))
 
     return {
         "generated_at": now_iso,
@@ -989,6 +1399,7 @@ def collect_v34_snapshot() -> dict[str, Any]:
         "load_avg_before": load_avg,
         "load_avg_after": load_avg,
         "host_idle": load_avg[0] <= 2.0,
+        "loop_checks": loop_checks,
         "closeout_governance": cg,
         "model_performance": mp,
         "memory_shadow": ms,
@@ -1003,21 +1414,39 @@ def main(argv: list[str] | None = None) -> int:
     p_eval.add_argument("--spec", type=Path, default=WATCH_SPEC_DEFAULT)
     p_eval.add_argument("--ledger", type=Path, default=LEDGER_DEFAULT)
     p_eval.add_argument("--families", default="", help="Comma-separated metric_family filter")
+    p_eval.add_argument("--output", type=Path, default=None, help="Atomic JSON output path")
     p_eval.add_argument("--json", action="store_true")
 
     p_rec = sub.add_parser("record", help="Append an existing benchmark JSON to the longitudinal ledger")
     p_rec.add_argument("--from-json", type=Path, required=True)
     p_rec.add_argument("--gold-json", type=Path, default=None)
-    p_rec.add_argument("--atif-passed", action="store_true")
+    p_rec.add_argument("--atif-passed", action="store_true", help="Deprecated: marks declared_without_evidence (cannot produce healthy)")
     p_rec.add_argument("--ttl-passed", action="store_true")
     p_rec.add_argument("--ledger", type=Path, default=LEDGER_DEFAULT)
 
-    p_v34 = sub.add_parser("collect-v34", help="Collect live 0-quota metrics for v3.3/v3.4 migrations")
+    p_v34 = sub.add_parser("collect-v34", help="Collect live 0-quota metrics for v3.3/v3.4/v3.5 migrations")
     p_v34.add_argument("--record", action="store_true", help="Append collected snapshot to longitudinal ledger")
     p_v34.add_argument("--ledger", type=Path, default=LEDGER_DEFAULT)
     p_v34.add_argument("--json", action="store_true")
 
+    p_s14 = sub.add_parser("measure-s14", help="Measure S14 sensitive leaks across approved memories with 2 independent detectors")
+    p_s14.add_argument("--since", default="2026-12-05T00:00:00Z")
+    p_s14.add_argument("--memory-dir", type=Path, default=None)
+    p_s14.add_argument("--json", action="store_true")
+
+    p_csi = sub.add_parser("measure-csi", help="Measure CSI v2 ATIF / Carril B regressions by running tests")
+    p_csi.add_argument("--test-path", type=Path, default=None)
+    p_csi.add_argument("--json", action="store_true")
+
     args = ap.parse_args(argv)
+    if args.cmd == "measure-s14":
+        res_s14 = measure_s14_sensitive_leaks(memory_dir=args.memory_dir, since_iso=args.since, repo_root=ROOT)
+        print(json.dumps(res_s14, indent=2, ensure_ascii=False))
+        return 1 if res_s14.get("s14_sensitive_leaks", 0) > 0 else 0
+    if args.cmd == "measure-csi":
+        res_csi = measure_csi_carril_b(test_path=args.test_path, repo_root=ROOT)
+        print(json.dumps(res_csi, indent=2, ensure_ascii=False))
+        return 0 if res_csi.get("atif_all_passed") else 1
     if args.cmd == "collect-v34":
         snap = collect_v34_snapshot()
         if args.record:
@@ -1038,7 +1467,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.ttl_passed:
             report["rag_cache_ttl_test_passed"] = True
         if args.atif_passed:
+            # D2/A3.1: Never fabricate healthy loop_checks without measurement evidence.
             report["loop_checks"] = {
+                "declared_without_evidence": True,
                 "atif_all_passed": True,
                 "csi_carril_b_regressions": 0,
                 "s14_sensitive_leaks": 0,
@@ -1049,13 +1480,17 @@ def main(argv: list[str] | None = None) -> int:
 
     fam_filter = {f.strip() for f in str(args.families).split(",") if f.strip()} or None
     out = evaluate_migrations_watch(watch_spec_path=args.spec, ledger_path=args.ledger, families=fam_filter)
+    if args.output is not None:
+        _atomic_write_json(args.output, out)
     if args.json:
         print(json.dumps(out, indent=2, ensure_ascii=False))
     else:
-        print(f"Migrations Watch: overall={out['overall_state']} | records={out['total_records']} (idle={out['idle_records']}, corrupt={out['corrupt_lines']})")
-        for m in out["migrations"]:
+        print(f"Migrations Watch: overall={out['overall_state']} | records={out.get('total_records', 0)} (idle={out.get('idle_records', 0)}, corrupt={out.get('corrupt_lines', 0)})")
+        for m in out.get("migrations") or []:
             print(f"  [{m['state']}] {m['id']}: {m['reason']}")
-    return 1 if (out["overall_state"] == "rollback_candidate" or out.get("status") == "invalid_families") else 0
+    if out.get("status") in {"missing_spec", "invalid_spec", "invalid_families"}:
+        return 2
+    return 1 if out["overall_state"] == "rollback_candidate" else 0
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-29",
-  "principle": "Toda migracion u optimizacion es una hipotesis viva sujeta a medicion longitudinal con IC 95% y revision periodica; ninguna se declara permanente sin revalidacion bajo carga real y presion de cuotas.",
+  "updated_at": "2027-01-01",
+  "principle": "Toda migracion u optimizacion es una hipotesis viva sujeta a medicion longitudinal con IC 95% y revision periodica; sin evidencia estructurada de medicion (comando, fecha, commit, revisadas>=1 y codigo de salida) el estado nunca es healthy.",
   "migrations": [
     {
       "id": "capa1_stat_revalidated_cache",

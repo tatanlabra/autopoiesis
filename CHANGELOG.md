@@ -2,17 +2,21 @@
 
 All notable changes to the public companion `tatanlabra/autopoiesis` (formerly `tatanlabra/penta-agent`) are documented in this file.
 
-## [3.5.0] - Unreleased
+## [3.5.0] - 2027-01-01
 
 ### Added
 - **Modular skills (`skills/autopoiesis-{guards,memory,watch}/SKILL.md`)**: standalone skill definitions for adopting guardrails, Anti-Funes bi-temporal memory, and longitudinal watch independently.
 - **v3.5 parity and adversarial regression suite (`tests/test_guards_parity_v35.py`)**: covers multi-encoding secret scanning (UTF-16/UTF-32 with and without BOM, SQLite files, multi-assignment lines), linear-time CLI redaction with escaped quotes, joint structured closeout validation, and nested metadata secret rejection.
+- **Exact inverted token index (`AmacInvertedIndex` in `scripts/anti_funes_shadow.py`)**: precomputes canonical subject tokens once per stored memory and evaluates only token-overlapping memories in insertion order, eliminating quadratic recomputation while preserving bit-for-bit decision equivalence (verified over `>= 515` events plus short contradictions and duplicates, and linear call-count growth test).
+- **Real S14 & CSI loop measurements (`scripts/autopoiesis_longitudinal.py`)**: `measure-s14` (dual independent secret detectors over approved excerpts, emitting counts only) and `measure-csi` (live `pytest` execution), plus atomic `--output` persistence and strict `exit 2` on missing/invalid specs.
 
 ### Changed
+- **Longitudinal evidence contract (`scripts/autopoiesis_longitudinal.py`, `specs/migrations-watch.json`)**: `loop_checks` now requires verifiable measurement evidence (`command`, `measured_at`, hex `commit`, `checked_count >= 1`, `exit_code`); unmeasured or declared-only records evaluate as `review_due` («no medido») instead of `healthy`, and per-section `TimeoutExpired` errors are isolated without losing other sections.
+- **Correction to prior v3.4 longitudinal count**: the earlier v3.4 README reported «9/10 `healthy`», which counted S14 and CSI as healthy via `--atif-passed` without recorded measurement evidence. Under v3.5.0's strict evidence gate, the historical 2026-12-30 ledger stood at **7 healthy, 1 alert (`rollback_candidate`: Rust `1.92x < 2.0x`), 2 unmeasured (`review_due`: S14 & CSI)**. After running real S14 (15 approved excerpts, 2 independent detectors, 0 leaks) and CSI (3 ATIF tests, 0 regressions) measurements on 2027-01-01, the live watch stands at **9 healthy, 1 alert (`rollback_candidate`: Rust `1.92x < 2.0x`), 0 unmeasured**.
 - **Security guards (`scripts/redaction_primitives.py`, `scripts/scan_secret_literals.py`, `scripts/session_recall_layer3.py`)**: hardened linear-time redaction for CLI flags (including escaped quotes and glued password flags) and digit/camelCase secret keys, and expanded scanning to multi-assignment lines and BOM-less UTF-16/UTF-32 inputs.
 - **Closeout verification contract (`scripts/closeout_tree_guard.py`, `tests/test_closeout_tree_guard.py`)**: enforces structured `outcome`/`exitCode` jointly with `verification.ref` grammar, fails closed on missing relative files and partial test fractions, and preserves compatibility with saved verification records.
 - **Anti-Funes shadow write gate (`scripts/anti_funes_shadow.py`, `tests/test_anti_funes_shadow.py`)**: recursively scans all record fields (including `session_ids` and nested metadata) before writing, rejects scalar `session_ids` and silent overwrites by `memory_id`, and detects direct subject contradictions.
-- **Bootstrap, demos, and documentation (`scripts/init_workspace.py`, `README.md`, `ARCHITECTURE.md`, `examples/demo_v34_autopoiesis_memory.py`, `assets/demo-v34-terminal.svg`)**: refreshed bootstrap and documentation scope strictly around locally verified guard, shadow-memory, and longitudinal checks.
+- **Bootstrap, demos, and documentation (`scripts/init_workspace.py`, `README.md`, `ARCHITECTURE.md`, `examples/demo_v34_autopoiesis_memory.py`, `assets/demo-v34-terminal.svg`)**: labeled synthetic demo fixtures explicitly, stated that memory has not been shown to improve real work sessions, and scoped all claims to locally verified measurements.
 
 ## [3.4.3] - 2026-12-30
 

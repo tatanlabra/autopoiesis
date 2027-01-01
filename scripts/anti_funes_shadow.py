@@ -519,11 +519,110 @@ def _parse_session_ids(raw: Any) -> set[str]:
     return {s.strip() for s in raw if isinstance(s, str) and s.strip()}
 
 
+class AmacInvertedIndex:
+    """Exact inverted token index for compute_amac_score (D1).
+
+    Precomputes tokens and subject tokens ONCE per stored memory and evaluates
+    only memories sharing >= 1 token with the candidate in ascending insertion
+    order, preserving bit-for-bit identical tie-breaking and decisions.
+    """
+
+    def __init__(self) -> None:
+        self._entries: list[tuple[str, frozenset[str], str, frozenset[str]]] = []
+        self._removed: set[int] = set()
+        self._by_id: dict[str, list[int]] = {}
+        self._tok_postings: dict[str, list[int]] = {}
+        self._subj_postings: dict[str, list[int]] = {}
+
+    def add(
+        self,
+        memory_id: str,
+        tokens: set[str] | frozenset[str],
+        norm_text: str,
+        subject_tokens: set[str] | frozenset[str] | None = None,
+    ) -> None:
+        toks_f = frozenset(tokens)
+        subj_f = frozenset(subject_tokens) if subject_tokens is not None else frozenset(_subject_tokens(norm_text))
+        idx = len(self._entries)
+        self._entries.append((memory_id, toks_f, norm_text, subj_f))
+        self._by_id.setdefault(memory_id, []).append(idx)
+        for t in toks_f:
+            self._tok_postings.setdefault(t, []).append(idx)
+        if len(subj_f) >= 3:
+            for t in subj_f:
+                self._subj_postings.setdefault(t, []).append(idx)
+
+    def remove(self, memory_id: str) -> None:
+        for idx in self._by_id.pop(memory_id, ()):
+            self._removed.add(idx)
+
+    def query(
+        self,
+        cand_toks: set[str] | frozenset[str],
+        cand_norm_text: str,
+        cand_subj: set[str] | frozenset[str],
+        supersedes_id: str | None = None,
+    ) -> tuple[float, str | None, bool, bool]:
+        max_sim = 0.0
+        matched_id: str | None = None
+        matched_text_diff = False
+        direct_subject_conflict = False
+        removed = self._removed
+        entries = self._entries
+
+        tok_overlap: dict[int, int] = {}
+        len_ct = len(cand_toks)
+        if len_ct:
+            tp = self._tok_postings
+            for t in cand_toks:
+                plist = tp.get(t)
+                if plist:
+                    for idx in plist:
+                        if idx not in removed:
+                            tok_overlap[idx] = tok_overlap.get(idx, 0) + 1
+
+        subj_overlap: dict[int, int] = {}
+        len_cs = len(cand_subj)
+        if len_cs >= 3:
+            sp = self._subj_postings
+            for t in cand_subj:
+                plist = sp.get(t)
+                if plist:
+                    for idx in plist:
+                        if idx not in removed:
+                            subj_overlap[idx] = subj_overlap.get(idx, 0) + 1
+
+        if not tok_overlap and not subj_overlap:
+            return max_sim, matched_id, matched_text_diff, direct_subject_conflict
+
+        cand_indices = sorted(set(tok_overlap) | set(subj_overlap))
+        for idx in cand_indices:
+            existing_id, ex_toks, ex_norm_text, ex_subj = entries[idx]
+            if supersedes_id and existing_id == supersedes_id:
+                continue
+            inter = tok_overlap.get(idx, 0)
+            sim = (inter / (len_ct + len(ex_toks) - inter)) if inter else 0.0
+            if sim > max_sim:
+                max_sim = sim
+                matched_id = existing_id
+                matched_text_diff = (ex_norm_text != cand_norm_text)
+            s_inter = subj_overlap.get(idx, 0)
+            if s_inter and ex_norm_text != cand_norm_text and len_cs >= 3 and len(ex_subj) >= 3:
+                s_sim = s_inter / (len_cs + len(ex_subj) - s_inter)
+                if s_sim >= DUPLICATE_SIM_THRESHOLD:
+                    direct_subject_conflict = True
+                    if matched_id is None or sim >= max_sim:
+                        matched_id = existing_id
+
+        return max_sim, matched_id, matched_text_diff, direct_subject_conflict
+
+
 def compute_amac_score(
     cand: dict[str, Any],
     existing_token_sets: list[tuple[Any, ...]],
     *,
     now_dt: datetime | None = None,
+    inverted_index: AmacInvertedIndex | None = None,
 ) -> dict[str, Any]:
     now = now_dt or datetime.now(UTC)
     kind = str(cand.get("kind") or "").strip().lower()
@@ -556,33 +655,39 @@ def compute_amac_score(
     matched_id: str | None = None
     matched_text_diff = False
     direct_subject_conflict = False
-    cand_subj = _subject_tokens(raw_text or text)
-    for entry in existing_token_sets:
-        existing_id = entry[0]
-        ex_toks = entry[1]
-        ex_norm_text = entry[2] if len(entry) >= 3 and isinstance(entry[2], str) else None
-        if supersedes_id and existing_id == supersedes_id:
-            continue
-        sim = jaccard(toks, ex_toks)
-        if sim > max_sim:
-            max_sim = sim
-            matched_id = existing_id
-            if ex_norm_text is not None:
-                matched_text_diff = (ex_norm_text != cand_norm_text)
-            else:
-                ex_pol = entry[2] if len(entry) >= 3 and isinstance(entry[2], bool) else None
-                ex_nums = entry[3] if len(entry) >= 4 else None
-                matched_text_diff = (
-                    (ex_pol is not None and ex_pol != cand_pol)
-                    or (ex_nums is not None and ex_nums != cand_nums)
-                )
-        # M3 (Ronda 4): Short direct contradiction on identical subject tokens (e.g. "30 s" vs "300 s", "activado" vs "desactivado").
-        if ex_norm_text is not None and ex_norm_text != cand_norm_text and len(cand_subj) >= 3:
-            ex_subj = _subject_tokens(ex_norm_text)
-            if len(ex_subj) >= 3 and jaccard(cand_subj, ex_subj) >= DUPLICATE_SIM_THRESHOLD:
-                direct_subject_conflict = True
-                if matched_id is None or sim >= max_sim:
-                    matched_id = existing_id
+    cand_subj = _subject_tokens(cand_norm_text)
+    if inverted_index is not None:
+        max_sim, matched_id, matched_text_diff, direct_subject_conflict = inverted_index.query(
+            toks, cand_norm_text, cand_subj, supersedes_id=supersedes_id
+        )
+    else:
+        for entry in existing_token_sets:
+            existing_id = entry[0]
+            ex_toks = entry[1]
+            ex_norm_text = entry[2] if len(entry) >= 3 and isinstance(entry[2], str) else None
+            ex_subj_cached = entry[3] if len(entry) >= 4 and isinstance(entry[3], (set, frozenset)) else None
+            if supersedes_id and existing_id == supersedes_id:
+                continue
+            sim = jaccard(toks, ex_toks)
+            if sim > max_sim:
+                max_sim = sim
+                matched_id = existing_id
+                if ex_norm_text is not None:
+                    matched_text_diff = (ex_norm_text != cand_norm_text)
+                else:
+                    ex_pol = entry[2] if len(entry) >= 3 and isinstance(entry[2], bool) else None
+                    ex_nums = entry[3] if len(entry) >= 4 else None
+                    matched_text_diff = (
+                        (ex_pol is not None and ex_pol != cand_pol)
+                        or (ex_nums is not None and ex_nums != cand_nums)
+                    )
+            # M3 (Ronda 4): Short direct contradiction on identical subject tokens (e.g. "30 s" vs "300 s", "activado" vs "desactivado").
+            if ex_norm_text is not None and ex_norm_text != cand_norm_text and len(cand_subj) >= 3:
+                ex_subj = ex_subj_cached if ex_subj_cached is not None else _subject_tokens(ex_norm_text)
+                if len(ex_subj) >= 3 and jaccard(cand_subj, ex_subj) >= DUPLICATE_SIM_THRESHOLD:
+                    direct_subject_conflict = True
+                    if matched_id is None or sim >= max_sim:
+                        matched_id = existing_id
     n_score = max(0.0, 1.0 - max_sim)
 
     # M3: Grounding signal C checks source_excerpt corroboration when provided, plus structured source_ref.
@@ -647,6 +752,7 @@ def compute_amac_score(
         "reason": reason,
         "eigen_status": eigen_status,
         "tokens": toks,
+        "subject_tokens": cand_subj,
         "polarity": cand_pol,
         "numbers": cand_nums,
         "norm_text": cand_norm_text,
@@ -734,14 +840,11 @@ def ingest_candidates(
         active_rows = conn.execute(
             "SELECT memory_id, title, text, tokens_json FROM memories WHERE t_invalid IS NULL AND t_expired IS NULL"
         ).fetchall()
-        existing_sets: list[tuple[str, set[str], str]] = [
-            (
-                r["memory_id"],
-                set(json.loads(r["tokens_json"])),
-                _normalize_canonical_text(str(r["text"] or "") or f"{r['title']} {r['text']}"),
-            )
-            for r in active_rows
-        ]
+        inv_index = AmacInvertedIndex()
+        for r in active_rows:
+            norm_t = _normalize_canonical_text(str(r["text"] or "") or f"{r['title']} {r['text']}")
+            inv_index.add(r["memory_id"], set(json.loads(r["tokens_json"])), norm_t)
+        existing_sets: list[tuple[str, set[str], str]] = []
 
         decisions: list[dict[str, Any]] = []
         latencies_ms: list[float] = []
@@ -900,7 +1003,7 @@ def ingest_candidates(
                     })
                     continue
 
-            res = compute_amac_score(cand_work, existing_sets)
+            res = compute_amac_score(cand_work, existing_sets, inverted_index=inv_index)
             recurrence_merged = False
             eff_eigen_status = res["eigen_status"]
             tx_time_source = "system"
@@ -948,7 +1051,7 @@ def ingest_candidates(
                                 sr["session_ids_json"],
                             ),
                         )
-                    existing_sets = [e for e in existing_sets if e[0] != supersedes_id]
+                    inv_index.remove(supersedes_id)
                 prior = conn.execute(
                     "SELECT version_seq FROM memories WHERE memory_id = ? AND t_expired IS NULL",
                     (mid,),
@@ -958,7 +1061,7 @@ def ingest_candidates(
                         "UPDATE memories SET t_expired = ? WHERE memory_id = ? AND t_expired IS NULL",
                         (t_created, mid),
                     )
-                    existing_sets = [e for e in existing_sets if e[0] != mid]
+                    inv_index.remove(mid)
                 clean_title = _sanitize_title(str(cand_work.get("title") or mid)) or mid
                 clean_sessions = sorted(_parse_session_ids(cand_work.get("session_ids")))
                 probable_conflicts = [
@@ -996,7 +1099,7 @@ def ingest_candidates(
                         json.dumps(clean_sessions),
                     ),
                 )
-                existing_sets.append((mid, res["tokens"], res["norm_text"]))
+                inv_index.add(mid, res["tokens"], res["norm_text"], res.get("subject_tokens"))
                 admitted += 1
             else:
                 probable_conflicts = []
@@ -1473,6 +1576,7 @@ def shadow_diff_against_s14(events_path: Path, *, include_rotated: bool = True) 
     if not sources:
         return {"events_path": str(events_path), "total_scanned": 0, "error": "events_file_missing"}
 
+    inv_index = AmacInvertedIndex()
     existing_sets: list[tuple[str, set[str], str]] = []
     admitted = 0
     rejected_dup = 0
@@ -1512,11 +1616,11 @@ def shadow_diff_against_s14(events_path: Path, *, include_rotated: bool = True) 
                     "t_valid": str(ev.get("timestamp") or ev.get("source_date") or _utc_now_iso()),
                 }
                 t0 = time.perf_counter()
-                res = compute_amac_score(cand, existing_sets)
+                res = compute_amac_score(cand, existing_sets, inverted_index=inv_index)
                 latencies.append((time.perf_counter() - t0) * 1000.0)
                 if res["decision"] == "ADMIT":
                     admitted += 1
-                    existing_sets.append((cand["memory_id"], res["tokens"], res["norm_text"]))
+                    inv_index.add(cand["memory_id"], res["tokens"], res["norm_text"], res.get("subject_tokens"))
                     if res["eigen_status"] == "eigen_promoted":
                         eigen_promoted += 1
                     else:

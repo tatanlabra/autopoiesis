@@ -553,3 +553,104 @@ def test_v35_audit_remediation_m1_to_m11(tmp_path: Path) -> None:
             ],
         )["decisions"][1]
         assert dec_p8["reason"] == "conflict_requires_supersedes"
+
+
+def test_d1_amac_token_index_exact_equivalence_500_plus_events() -> None:
+    """D1/A2: Exact case-by-case equivalence between naive scan and AmacInvertedIndex over >=500 events + short contradictions + duplicates."""
+    import random
+    import sys
+
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import anti_funes_shadow as afs
+
+    rng = random.Random(20270101)
+    vocab = [f"tema_{k:02d}" for k in range(60)]
+    cands: list[dict] = []
+    for i in range(510):
+        if i > 0 and i % 17 == 0:
+            # Exact duplicate of an earlier candidate
+            cands.append(dict(cands[i - 17], memory_id=f"dup-{i}"))
+        elif i > 0 and i % 23 == 0:
+            # Short numeric contradiction against an earlier candidate
+            base = cands[i - 23]
+            cands.append(dict(base, memory_id=f"ctr-{i}", text=base["text"].replace("30 s", "300 s")))
+        else:
+            words = rng.sample(vocab, 6)
+            cands.append({
+                "memory_id": f"ev-{i:04d}",
+                "kind": "decision" if i % 3 else "context",
+                "title": f"Regla {words[0]} {words[1]}",
+                "text": f"Politica {' '.join(words)} limite 30 s en ejecucion local",
+                "source_ref": f"doc:{i}",
+                "t_valid": "2026-12-15T00:00:00Z",
+            })
+    # Explicit short contradictions and duplicates required by A2
+    cands.extend([
+        {"memory_id": "sc-1", "kind": "decision", "title": "Timeout puente", "text": "El timeout del puente local es 30 s", "source_ref": "doc:sc1"},
+        {"memory_id": "sc-2", "kind": "decision", "title": "Timeout puente", "text": "El timeout del puente local es 300 s", "source_ref": "doc:sc2"},
+        {"memory_id": "sc-3", "kind": "decision", "title": "Timeout puente", "text": "El timeout del puente local es 30 s", "source_ref": "doc:sc3"},
+        {"memory_id": "sc-4", "kind": "decision", "title": "Modo panel", "text": "El modo sombra del panel esta activado", "source_ref": "doc:sc4"},
+        {"memory_id": "sc-5", "kind": "decision", "title": "Modo panel", "text": "El modo sombra del panel esta desactivado", "source_ref": "doc:sc5"},
+        {"memory_id": "sc-6", "kind": "decision", "title": "Umbral", "text": "alpha beta gamma -30", "source_ref": "doc:sc6"},
+        {"memory_id": "sc-7", "kind": "decision", "title": "Umbral", "text": "alpha beta gamma -300", "source_ref": "doc:sc7"},
+    ])
+    assert len(cands) >= 515
+
+    naive_sets: list[tuple] = []
+    idx = afs.AmacInvertedIndex()
+    for c in cands:
+        r_naive = afs.compute_amac_score(c, naive_sets)
+        r_idx = afs.compute_amac_score(c, [], inverted_index=idx)
+        assert (
+            r_idx["decision"], r_idx["reason"], r_idx.get("matched_memory_id"), r_idx["max_similarity"], r_idx["eigen_status"]
+        ) == (
+            r_naive["decision"], r_naive["reason"], r_naive.get("matched_memory_id"), r_naive["max_similarity"], r_naive["eigen_status"]
+        ), f"Mismatch on {c['memory_id']}: idx={r_idx} naive={r_naive}"
+        if r_naive["decision"] == "ADMIT":
+            naive_sets.append((c["memory_id"], r_naive["tokens"], r_naive["norm_text"]))
+            idx.add(c["memory_id"], r_idx["tokens"], r_idx["norm_text"], r_idx["subject_tokens"])
+
+
+def test_d1_growth_counts_subject_tokens_linearly_not_quadratically(tmp_path: Path, monkeypatch) -> None:
+    """D1/A2: Doubling stored memories must NOT recompute _subject_tokens on previously stored entries (counts calls, not wall time)."""
+    import sys
+
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import anti_funes_shadow as afs
+
+    orig = afs._subject_tokens
+    calls = [0]
+
+    def counted(text: str):
+        calls[0] += 1
+        return orig(text)
+
+    monkeypatch.setattr(afs, "_subject_tokens", counted)
+
+    def _make_distinct(n: int) -> list[dict]:
+        return [
+            {
+                "memory_id": f"grow-{i:03d}",
+                "kind": "decision",
+                "title": f"Subsistema alpha_{i:03d} beta_{i:03d}",
+                "text": f"Regla unica para componente_x{i:03d} modulo_y{i:03d} clave_z{i:03d} servicio_w{i:03d}",
+                "source_ref": f"doc:{i}",
+            }
+            for i in range(n)
+        ]
+
+    calls[0] = 0
+    r20 = afs.ingest_candidates(tmp_path / "g20.sqlite", _make_distinct(20))
+    c20 = calls[0]
+    assert r20["admitted"] == 20
+
+    calls[0] = 0
+    r40 = afs.ingest_candidates(tmp_path / "g40.sqlite", _make_distinct(40))
+    c40 = calls[0]
+    assert r40["admitted"] == 40
+
+    # Strictly linear (1 call per candidate; quadratic O(N^2) would be 210 vs 820)
+    assert c20 == 20, f"Expected 20 _subject_tokens calls for N=20, got {c20}"
+    assert c40 == 40, f"Expected 40 _subject_tokens calls for N=40, got {c40}"

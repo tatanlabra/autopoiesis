@@ -155,7 +155,31 @@ def main() -> int:
                 "capa3": {"exact_hit_parity_all": True, "rust_backend_verified_all": True, "median_speedup": 1.92, "bootstrap_95ci_median_speedup": [1.78, 2.24]},
                 "gold_v5": {"failed_cases": 0, "recall_at_k": 0.974, "mrr": 0.8724, "precision_at_k": 0.2485, "negative_abstention_rate": 1.0},
                 "rag_cache_ttl_test_passed": True,
-                "loop_checks": {"atif_all_passed": True, "csi_carril_b_regressions": 0, "s14_sensitive_leaks": 0},
+                "loop_checks": {
+                    "atif_all_passed": True,
+                    "csi_carril_b_regressions": 0,
+                    "csi_evidence": {
+                        "command": "pytest -q -p no:cacheprovider tests/test_csi_atif_graduated.py",
+                        "measured_at": "2026-12-30T03:30:00Z",
+                        "commit": "deadbee",
+                        "checked_count": 3,
+                        "passed_count": 3,
+                        "failed_count": 0,
+                        "exit_code": 0,
+                    },
+                    "s14_sensitive_leaks": 0,
+                    "s14_evidence": {
+                        "command": "autopoiesis_longitudinal.py measure-s14 --since 2026-12-05",
+                        "measured_at": "2026-12-30T03:30:00Z",
+                        "commit": "deadbee",
+                        "checked_count": 12,
+                        "human_checked": 10,
+                        "panel_checked": 2,
+                        "detector1_hits": 0,
+                        "detector2_hits": 0,
+                        "exit_code": 0,
+                    },
+                },
                 "closeout_governance": {"guard_ms": 0.03, "open_cords_detected": True, "svg_has_foreign_object": False, "plan_board_guard_tests_passed": True, "fail_closed_verified": True, "canonical_test_pollution": 0},
                 "model_performance": {"sufficient_arms": 3, "accepted_rank_rows": 146, "zero_prompt_leak": True, "idempotent_crash_recovery": True, "zero_bridge_interference": True},
                 "memory_shadow": {"amac_p95_ms": 1.83, "retentive_bytes": 1988, "longmemeval_ci95_low_diff": 0.4671, "abs_accuracy": 1.0, "experience_memory_diff_empty": True},
@@ -167,7 +191,7 @@ def main() -> int:
         assert watch["counts"] == {"healthy": 9, "rollback_candidate": 1}
         print(
             f"[5/5] Longitudinal Migration Watch: 9/10 healthy, 1 rollback_candidate "
-            f"(capa3_rust_fastscan 1.92x < 2.0x preserved honestly without masking)"
+            f"(synthetic demo fixture, not live workspace telemetry; capa3_rust_fastscan 1.92x < 2.0x preserved honestly without masking)"
         )
         print("\nALL 5 v3.4 CYBERNETIC CAPABILITIES VERIFIED — 0 FILES LEFT BEHIND.")
     return 0
