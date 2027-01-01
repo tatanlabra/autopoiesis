@@ -826,12 +826,18 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
 
+    def _add_root_flags(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument("--claude-root", type=Path, default=DEFAULT_CLAUDE_ROOT)
+        sp.add_argument("--codex-root", type=Path, default=DEFAULT_CODEX_ROOT)
+        sp.add_argument("--gemini-root", type=Path, default=DEFAULT_GEMINI_ROOT)
+
     ls = sub.add_parser("sessions")
     ls.add_argument("--provider", choices=["claude", "codex", "gemini"])
     ls.add_argument("--since")
     ls.add_argument("--until")
     ls.add_argument("--limit", type=int, default=30)
     ls.add_argument("--offset", type=int, default=0)
+    _add_root_flags(ls)
 
     sc = sub.add_parser("scan")
     sc.add_argument("needle")
@@ -845,6 +851,7 @@ def main(argv: list[str] | None = None) -> int:
     sc.add_argument("--limit", type=int, default=25)
     sc.add_argument("--oneline", action="store_true")
     sc.add_argument("--max-files", type=int, default=80)
+    _add_root_flags(sc)
 
     gt = sub.add_parser("get")
     gt.add_argument("session_id")
@@ -853,6 +860,7 @@ def main(argv: list[str] | None = None) -> int:
     gt.add_argument("--max-chars", type=int, default=24000)
     gt.add_argument("--char-offset", type=int, default=0)
     gt.add_argument("--provider", choices=["claude", "codex", "gemini"])
+    _add_root_flags(gt)
 
     sk = sub.add_parser("sketch")
     sk.add_argument("session_id")
@@ -861,10 +869,16 @@ def main(argv: list[str] | None = None) -> int:
     sk.add_argument("--from", dest="from_seq", type=int)
     sk.add_argument("--to", dest="to_seq", type=int)
     sk.add_argument("--provider", choices=["claude", "codex", "gemini"])
+    _add_root_flags(sk)
 
     args = p.parse_args(argv)
+    roots = {
+        "claude_root": args.claude_root,
+        "codex_root": args.codex_root,
+        "gemini_root": args.gemini_root,
+    }
     if args.cmd == "sessions":
-        res = list_sessions(provider=args.provider, since=args.since, until=args.until, limit=args.limit, offset=args.offset)
+        res = list_sessions(provider=args.provider, since=args.since, until=args.until, limit=args.limit, offset=args.offset, **roots)
     elif args.cmd == "scan":
         res = scan_sessions(
             args.needle,
@@ -878,6 +892,7 @@ def main(argv: list[str] | None = None) -> int:
             limit=args.limit,
             oneline=args.oneline,
             max_files_per_provider=args.max_files,
+            **roots,
         )
     elif args.cmd == "get":
         res = get_session_turns(
@@ -887,6 +902,7 @@ def main(argv: list[str] | None = None) -> int:
             max_chars=args.max_chars,
             char_offset=args.char_offset,
             provider=args.provider,
+            **roots,
         )
     else:
         res = sketch_session(
@@ -896,6 +912,7 @@ def main(argv: list[str] | None = None) -> int:
             from_seq=args.from_seq,
             to_seq=args.to_seq,
             provider=args.provider,
+            **roots,
         )
     print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0

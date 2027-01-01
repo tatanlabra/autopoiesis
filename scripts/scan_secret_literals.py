@@ -23,8 +23,23 @@ import json
 import os
 from pathlib import Path
 import re
+import sqlite3
 import sys
 from typing import Any, Iterable
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+try:
+    from redaction_primitives import DB_URL_PASSWORD_RE, JWT_RE, SHARED_TOKEN_PATTERNS  # type: ignore[import-not-found]
+except Exception:
+    JWT_RE = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b")
+    DB_URL_PASSWORD_RE = re.compile(
+        r"(\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqp|amqps|mssql)://[^/\s:@\"'`]{1,64}:)"
+        r"([^/\s@\"'`]{4,128})(@[^\s\"'`]+)",
+        re.IGNORECASE,
+    )
+    SHARED_TOKEN_PATTERNS = ()
 
 ROOT = Path(__file__).resolve().parents[1]
 SECRET_KEY_RE = re.compile(
@@ -37,21 +52,31 @@ ASSIGNMENT_RE = re.compile(
     r"\s*[:=]\s*['\"]?(?P<value>[A-Za-z0-9_./+=:-]{12,})['\"]?",
 )
 PLACEHOLDER_RE = re.compile(
-    r"(\$|<|>|\{|\}|REDACT|PLACEHOLDER|EXAMPLE|CHANGEME|__|xxx)",
+    r"(\$|<|>|\{|\}|REDACT|PLACEHOLDER|EXAMPLE|CHANGEME|__|xxx|^fixture[_-][A-Za-z0-9_-]+$|^abcdefgh1234$)",
     re.IGNORECASE,
 )
-TOKEN_PREFIX_RE = re.compile(r"\b(?:ghp_|glpat-|sk-)[A-Za-z0-9_\-\.\+/=]{16,}")
-# Formas de prefijo fijo y longitud conocida (2026-09-06, F3 del contrato rag-shadow-model).
-# Medido antes: ninguna de las dos capas las reconocia. Son de alta precision: no hay prosa
-# que produzca `AKIA` + 16 mayusculas/digitos ni `AIza` + 35 caracteres de token.
+DB_URL_PLACEHOLDER_RE = re.compile(
+    r"^(?:pass|password|passwd|secret|changeme|example|dummy|test|placeholder|redacted|\[redacted\]|\$\{.*|<.*>)$",
+    re.IGNORECASE,
+)
+TOKEN_PREFIX_RE = re.compile(
+    r"\b(?:github_pat_[A-Za-z0-9_]{20,}|gh[opusr]_[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_\-\.\+/=]{16,}|sk-[A-Za-z0-9_\-\.\+/=]{16,})\b"
+)
+# Formas de prefijo fijo y longitud conocida (tabla unificada G3 con redaction_primitives.py).
 HIGH_PRECISION_TOKEN_RES = {
-    "aws_access_key": re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    "aws_access_key": re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
     "private_key_block": re.compile(
-        r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY(?: BLOCK)?-----"
+        r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----"
     ),
-    "slack_token": re.compile(r"\bxox[abprs]-[0-9A-Za-z-]{10,}"),
+    "slack_token": re.compile(r"\bxox[abprs]-[0-9A-Za-z-]{10,}\b"),
     "google_api_key": re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),
+    "jwt_token": JWT_RE,
+    "db_url_password": DB_URL_PASSWORD_RE,
 }
+if SHARED_TOKEN_PATTERNS:
+    for _pname, _pneedles, _prx in SHARED_TOKEN_PATTERNS:
+        if _pname in HIGH_PRECISION_TOKEN_RES:
+            HIGH_PRECISION_TOKEN_RES[_pname] = _prx
 PRIVATE_IP_RE = re.compile(
     # 100.64.0.0/10 (CGNAT: nodos de la tailnet), N1 C5 tras el incidente del 2026-12-12; un CIDR
     # (100.64.0.0/10) no es una IP de host y no cuenta.
@@ -104,12 +129,14 @@ SECRET_KEY_WORDS = (
     "private_key",
     "private-key",
 )
-TOKEN_PREFIX_LITERALS = ("ghp_", "glpat-", "sk-")
+TOKEN_PREFIX_LITERALS = ("ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "glpat-", "sk-")
 HIGH_PRECISION_LITERALS = {
-    "aws_access_key": "AKIA",
-    "private_key_block": "-----BEGIN ",
-    "slack_token": "xox",
-    "google_api_key": "AIza",
+    "aws_access_key": ("AKIA", "ASIA"),
+    "private_key_block": ("-----BEGIN ",),
+    "slack_token": ("xox",),
+    "google_api_key": ("AIza",),
+    "jwt_token": ("eyJ",),
+    "db_url_password": ("://",),
 }
 
 # Bitmask por categoria para lineas candidatas
@@ -121,13 +148,18 @@ M_GOOGLE = 16
 M_IP = 32
 M_TAILNET = 64
 M_ASSIGN = 128
+M_JWT = 256
+M_DBURL = 512
 
-TOKEN_PREFIX_BYTES = (b"ghp_", b"glpat-", b"sk-")
+TOKEN_PREFIX_BYTES = (b"ghp_", b"gho_", b"ghu_", b"ghs_", b"ghr_", b"github_pat_", b"glpat-", b"sk-")
 HIGH_PRECISION_SPECS = (
     ("aws_access_key", b"AKIA", M_AWS, HIGH_PRECISION_TOKEN_RES["aws_access_key"]),
+    ("aws_access_key", b"ASIA", M_AWS, HIGH_PRECISION_TOKEN_RES["aws_access_key"]),
     ("private_key_block", b"-----BEGIN", M_PEM, HIGH_PRECISION_TOKEN_RES["private_key_block"]),
     ("slack_token", b"xox", M_SLACK, HIGH_PRECISION_TOKEN_RES["slack_token"]),
     ("google_api_key", b"AIza", M_GOOGLE, HIGH_PRECISION_TOKEN_RES["google_api_key"]),
+    ("jwt_token", b"eyJ", M_JWT, HIGH_PRECISION_TOKEN_RES["jwt_token"]),
+    ("db_url_password", b"://", M_DBURL, HIGH_PRECISION_TOKEN_RES["db_url_password"]),
 )
 PRIVATE_IP_BYTES = (b"10.", b"192.168.", b"172.", b"100.", b"fd7a:115c:a1e0:")
 API_KEY_BYTES = (b"apikey", b"api_key", b"api-key")
@@ -195,7 +227,10 @@ def default_targets(root: Path | None = None) -> list[Path]:
         targets.append(public_test)
     docs = base_root / "docs"
     if docs.exists():
-        targets.extend(_walk_files(docs, "archive"))
+        targets.extend(
+            p for p in _walk_files(docs, "archive")
+            if "__pycache__" not in p.parts
+        )
     targets.extend(memory_targets(base_root))
     return sorted(set(targets))
 
@@ -290,13 +325,21 @@ def _eval_masked_line(
         out.append(f"{disp}:{idx}: slack_token literal")
     if (mask & M_GOOGLE) and HIGH_PRECISION_TOKEN_RES["google_api_key"].search(line):
         out.append(f"{disp}:{idx}: google_api_key literal")
+    if (mask & M_JWT) and HIGH_PRECISION_TOKEN_RES["jwt_token"].search(line):
+        out.append(f"{disp}:{idx}: jwt_token literal")
+    if mask & M_DBURL:
+        for dbm in HIGH_PRECISION_TOKEN_RES["db_url_password"].finditer(line):
+            pwd = dbm.group(2)
+            # Full-match placeholder check only (never bypass real passwords containing `$`, e.g. Sup$rSecr3t99).
+            if not DB_URL_PLACEHOLDER_RE.fullmatch(pwd):
+                out.append(f"{disp}:{idx}: db_url_password literal")
+                break
     if (mask & M_IP) and PRIVATE_IP_RE.search(line):
         out.append(f"{disp}:{idx}: private ip literal")
     if (mask & M_TAILNET) and TAILNET_HOST_RE.search(line):
         out.append(f"{disp}:{idx}: tailnet hostname literal")
     if mask & M_ASSIGN:
-        match = ASSIGNMENT_RE.search(line)
-        if match:
+        for match in ASSIGNMENT_RE.finditer(line):
             key = match.group("key")
             if _is_secret_key_cached(key) and looks_literal(match.group("value")):
                 out.append(f"{disp}:{idx}:{key}: secret literal")
@@ -362,7 +405,7 @@ def scan_lines(
     base_mask = 0
     if any(lit in text for lit in TOKEN_PREFIX_LITERALS):
         base_mask |= M_PREFIX
-    if "AKIA" in text:
+    if "AKIA" in text or "ASIA" in text:
         base_mask |= M_AWS
     if "-----BEGIN" in text:
         base_mask |= M_PEM
@@ -370,6 +413,10 @@ def scan_lines(
         base_mask |= M_SLACK
     if "AIza" in text:
         base_mask |= M_GOOGLE
+    if "eyJ" in text:
+        base_mask |= M_JWT
+    if "://" in text:
+        base_mask |= M_DBURL
     if include_private_ips:
         if any(lit in text for lit in ("10.", "192.168.", "172.", "100.", "fd7a:115c:a1e0:")):
             base_mask |= M_IP
@@ -417,7 +464,7 @@ def _scan_lines_rare_fallback(
     base_mask = 0
     if any(lit in text for lit in TOKEN_PREFIX_LITERALS):
         base_mask |= M_PREFIX
-    if "AKIA" in text:
+    if "AKIA" in text or "ASIA" in text:
         base_mask |= M_AWS
     if "-----BEGIN" in text:
         base_mask |= M_PEM
@@ -425,6 +472,10 @@ def _scan_lines_rare_fallback(
         base_mask |= M_SLACK
     if "AIza" in text:
         base_mask |= M_GOOGLE
+    if "eyJ" in text:
+        base_mask |= M_JWT
+    if "://" in text:
+        base_mask |= M_DBURL
     if include_private_ips:
         if any(lit in text for lit in ("10.", "192.168.", "172.", "100.", "fd7a:115c:a1e0:")):
             base_mask |= M_IP
@@ -448,7 +499,181 @@ def _scan_lines_rare_fallback(
     findings.extend(unescaped_findings)
 
 
+KNOWN_BINARY_SUFFIXES: frozenset[str] = frozenset({
+    ".png", ".webp", ".jpg", ".jpeg", ".gif", ".ico", ".pdf",
+    ".pyc", ".pyo", ".gz", ".wasm", ".so", ".o",
+})
+_NON_ASCII_CTRL_BYTES_RE = re.compile(rb"[\x00-\x08\x0b-\x1f\x7f-\xff]+")
+
+
+def _detect_bomless_utf16(raw: bytes) -> str | None:
+    """Detect BOM-less UTF-16-LE or UTF-16-BE text via zero-byte stride heuristic (P9)."""
+    sample = raw[:4096]
+    if len(sample) < 4 or (len(sample) % 2) != 0:
+        return None
+    half = len(sample) // 2
+    odd_zeros = sum(1 for i in range(1, len(sample), 2) if sample[i] == 0)
+    even_zeros = sum(1 for i in range(0, len(sample), 2) if sample[i] == 0)
+    if odd_zeros / half >= 0.30 and even_zeros / half <= 0.10:
+        return "utf-16-le"
+    if even_zeros / half >= 0.30 and odd_zeros / half <= 0.10:
+        return "utf-16-be"
+    return None
+
+
+def _scan_sqlite_file(
+    path: Path,
+    *,
+    include_private_ips: bool,
+    root: Path | None,
+) -> tuple[list[str], list[str]]:
+    """Read-only SQLite text cell scanner so .autopoiesis/memory/shadow.sqlite3 is truly covered (P9)."""
+    disp = display_path(path, root)
+    findings: list[str] = []
+    try:
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        try:
+            tables = [
+                r[0]
+                for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+                if isinstance(r[0], str)
+            ]
+            for tbl in tables:
+                safe_tbl = tbl.replace('"', '""')
+                for row in conn.execute(f'SELECT * FROM "{safe_tbl}"').fetchall():
+                    parts = [str(v) for v in row if isinstance(v, str) and v]
+                    if parts:
+                        blob = "\n".join(parts)
+                        findings.extend(
+                            scan_text(path, blob, include_private_ips=include_private_ips, root=root)
+                        )
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        return [], [f"{disp}:unscanned_sqlite:{type(exc).__name__}"]
+    return list(dict.fromkeys(findings)), []
+
+
+def _detect_bomless_utf32(raw: bytes) -> str | None:
+    """Detect BOM-less UTF-32-LE/BE ASCII-heavy text (S1)."""
+    if len(raw) < 16 or (len(raw) % 4) != 0:
+        return None
+    sample = raw[: min(len(raw), 4096)]
+    sample = sample[: (len(sample) // 4) * 4]
+    n_quads = len(sample) // 4
+    if n_quads == 0:
+        return None
+    le_hits = sum(
+        1 for i in range(0, len(sample), 4)
+        if sample[i] != 0 and sample[i + 1] == 0 and sample[i + 2] == 0 and sample[i + 3] == 0
+    )
+    be_hits = sum(
+        1 for i in range(0, len(sample), 4)
+        if sample[i] == 0 and sample[i + 1] == 0 and sample[i + 2] == 0 and sample[i + 3] != 0
+    )
+    if le_hits / n_quads >= 0.60:
+        return "utf-32-le"
+    if be_hits / n_quads >= 0.60:
+        return "utf-32-be"
+    return None
+
+
+def _scan_bytes_with_status(
+    path: Path,
+    raw: bytes,
+    *,
+    include_private_ips: bool = False,
+    root: Path | None = None,
+    utf8_verified: bool = False,
+) -> tuple[list[str], list[str]]:
+    if not utf8_verified:
+        # S1: Check UTF-32 BOM BEFORE UTF-16 BOM (since UTF-32-LE BOM \xff\xfe\x00\x00 starts with \xff\xfe).
+        if raw.startswith((b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff")):
+            try:
+                decoded = raw.decode("utf-32")
+            except UnicodeDecodeError:
+                return [], [f"{display_path(path, root)}:unscanned_decode_error:utf32"]
+            return scan_text(path, decoded, include_private_ips=include_private_ips, root=root), []
+
+        if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+            try:
+                decoded = raw.decode("utf-16")
+            except UnicodeDecodeError:
+                return [], [f"{display_path(path, root)}:unscanned_decode_error:utf16"]
+            return scan_text(path, decoded, include_private_ips=include_private_ips, root=root), []
+
+        # P9: Check SQLite magic header & BOM-less UTF-32/UTF-16 BEFORE trusting UTF-8 (since NUL is valid UTF-8).
+        if raw.startswith(b"SQLite format 3\x00"):
+            sql_hits, sql_unsc = _scan_sqlite_file(path, include_private_ips=include_private_ips, root=root)
+            if sql_hits or sql_unsc:
+                return sql_hits, sql_unsc
+            ascii_runs = _NON_ASCII_CTRL_BYTES_RE.sub(b"\n", raw).decode("ascii", errors="ignore")
+            raw_hits = scan_text(path, ascii_runs, include_private_ips=include_private_ips, root=root)
+            return raw_hits, []
+
+        if b"\x00" in raw:
+            u32_enc = _detect_bomless_utf32(raw)
+            if u32_enc is not None:
+                try:
+                    decoded_u32 = raw.decode(u32_enc)
+                    return scan_text(path, decoded_u32, include_private_ips=include_private_ips, root=root), []
+                except UnicodeDecodeError:
+                    pass
+            u16_enc = _detect_bomless_utf16(raw)
+            if u16_enc is not None:
+                try:
+                    decoded_u16 = raw.decode(u16_enc)
+                    return scan_text(path, decoded_u16, include_private_ips=include_private_ips, root=root), []
+                except UnicodeDecodeError:
+                    pass
+            # Non-UTF-16 binary blob with NUL bytes: always scan ASCII/latin-1 runs first, then fail-closed if unknown binary.
+            decoded_latin1 = raw.replace(b"\x00", b"\n").decode("latin-1")
+            hits = scan_text(path, decoded_latin1, include_private_ips=include_private_ips, root=root)
+            if not hits:
+                ascii_runs = _NON_ASCII_CTRL_BYTES_RE.sub(b"\n", raw).decode("ascii", errors="ignore")
+                hits = scan_text(path, ascii_runs, include_private_ips=include_private_ips, root=root)
+            if hits:
+                return hits, []
+            if path.suffix.lower() not in KNOWN_BINARY_SUFFIXES:
+                return [], [f"{display_path(path, root)}:unscanned_binary_nul"]
+            return [], []
+
+        try:
+            raw.decode("utf-8")
+            utf8_verified = True
+        except UnicodeDecodeError:
+            decoded_latin1 = raw.decode("latin-1")
+            return scan_text(path, decoded_latin1, include_private_ips=include_private_ips, root=root), []
+    return (
+        _scan_utf8_bytes(
+            path,
+            raw,
+            include_private_ips=include_private_ips,
+            root=root,
+            utf8_verified=utf8_verified,
+        ),
+        [],
+    )
+
+
 def _scan_bytes(
+    path: Path,
+    raw: bytes,
+    *,
+    include_private_ips: bool = False,
+    root: Path | None = None,
+    utf8_verified: bool = False,
+) -> list[str]:
+    return _scan_bytes_with_status(
+        path,
+        raw,
+        include_private_ips=include_private_ips,
+        root=root,
+        utf8_verified=utf8_verified,
+    )[0]
+
+
+def _scan_utf8_bytes(
     path: Path,
     raw: bytes,
     *,
@@ -610,23 +835,97 @@ def scan_path(
     include_private_ips: bool = False,
     root: Path | None = None,
 ) -> list[str]:
+    return scan_path_with_status(path, include_private_ips=include_private_ips, root=root)[0]
+
+
+def scan_path_with_status(
+    path: Path,
+    *,
+    include_private_ips: bool = False,
+    root: Path | None = None,
+) -> tuple[list[str], list[str]]:
+    """Return (findings, unscanned_reasons). Fail-closed on missing, broken symlink, binary NUL, or unreadable paths."""
+    disp = display_path(path, root)
+    if path.is_symlink() and not path.exists():
+        return [], [f"{disp}:broken_symlink"]
+    if not path.exists():
+        return [], [f"{disp}:missing_path"]
     try:
         raw = path.read_bytes()
-    except OSError:
-        # Un fichero ilegible (permisos, borrado en carrera, dispositivo) no puede
-        # abortar la corrida entera: antes un PermissionError dentro de
-        # memory/qdrant_storage/ mataba el escaner y ninguna ruta posterior se miraba.
-        return []
-    return _scan_bytes(path, raw, include_private_ips=include_private_ips, root=root)
+    except OSError as exc:
+        return [], [f"{disp}:unreadable:{type(exc).__name__}"]
+    return _scan_bytes_with_status(path, raw, include_private_ips=include_private_ips, root=root)
 
 
-def iter_scan_paths(paths: Iterable[Path]) -> list[Path]:
+DEFAULT_EXCLUDED_DIR_NAMES: frozenset[str] = frozenset({
+    ".git",
+    "node_modules",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    "target",
+    "dist",
+    "build",
+    ".tox",
+})
+WARN_ON_SKIP_DIRS: frozenset[str] = frozenset({"target", "dist", "build"})
+
+
+def _is_default_excluded_dir(dir_path: Path) -> bool:
+    return dir_path.name in DEFAULT_EXCLUDED_DIR_NAMES
+
+
+def iter_scan_paths_with_status(
+    paths: Iterable[Path],
+    *,
+    use_default_excludes: bool = True,
+) -> tuple[list[Path], list[str], dict[str, int]]:
     targets: list[Path] = []
+    unscanned: list[str] = []
+    skipped_warn: dict[str, int] = {}
     for path in paths:
+        if path.is_symlink() and not path.exists():
+            unscanned.append(f"{path}:broken_symlink")
+            continue
+        if not path.exists():
+            unscanned.append(f"{path}:missing_path")
+            continue
         if path.is_dir():
-            targets.extend(child.resolve() for child in path.rglob("*") if child.is_file())
+            def _on_walk_error(err: OSError) -> None:
+                unscanned.append(f"{err.filename or path}:unreadable_dir:{type(err).__name__}")
+
+            for cur_root, dirnames, filenames in os.walk(path, onerror=_on_walk_error, followlinks=False):
+                cur_p = Path(cur_root)
+                kept: list[str] = []
+                for d in sorted(dirnames):
+                    dp = cur_p / d
+                    if dp.is_symlink():
+                        unscanned.append(f"{dp}:symlinked_dir_unscanned")
+                        continue
+                    if use_default_excludes and _is_default_excluded_dir(dp):
+                        if d in WARN_ON_SKIP_DIRS:
+                            skipped_warn[d] = skipped_warn.get(d, 0) + 1
+                        continue
+                    kept.append(d)
+                dirnames[:] = kept
+                for fname in sorted(filenames):
+                    fpath = cur_p / fname
+                    if fpath.is_symlink() and not fpath.exists():
+                        unscanned.append(f"{fpath}:broken_symlink")
+                        continue
+                    if fpath.is_file():
+                        targets.append(fpath.resolve())
         elif path.is_file():
             targets.append(path.resolve())
+        else:
+            unscanned.append(f"{path}:unsupported_entry")
+    return targets, unscanned, skipped_warn
+
+
+def iter_scan_paths(paths: Iterable[Path], *, use_default_excludes: bool = True) -> list[Path]:
+    targets, _, _ = iter_scan_paths_with_status(paths, use_default_excludes=use_default_excludes)
     return targets
 
 
@@ -636,14 +935,14 @@ def _resolve_workers(workers: int) -> int:
     return max(1, workers)
 
 
-def _scan_chunk_worker(args: tuple[list[tuple[int, str]], bool, str]) -> list[tuple[int, list[str]]]:
+def _scan_chunk_worker(args: tuple[list[tuple[int, str]], bool, str]) -> list[tuple[int, list[str], list[str]]]:
     chunk, include_private_ips, root_str = args
     root = Path(root_str)
-    out: list[tuple[int, list[str]]] = []
+    out: list[tuple[int, list[str], list[str]]] = []
     for idx, p_str in chunk:
-        res = scan_path(Path(p_str), include_private_ips=include_private_ips, root=root)
-        if res:
-            out.append((idx, res))
+        res, unsc = scan_path_with_status(Path(p_str), include_private_ips=include_private_ips, root=root)
+        if res or unsc:
+            out.append((idx, res, unsc))
     return out
 
 
@@ -652,20 +951,25 @@ def _can_use_process_pool() -> bool:
     return mod is not None and getattr(mod, "_scan_chunk_worker", None) is _scan_chunk_worker
 
 
-def scan_paths(
+def scan_paths_with_status(
     paths: Iterable[Path],
     *,
     include_private_ips: bool = False,
     root: Path | None = None,
     workers: int = 1,
-) -> list[str]:
-    files = iter_scan_paths(paths)
+    use_default_excludes: bool = True,
+) -> tuple[list[str], list[str], dict[str, int]]:
+    files, unscanned, skipped_warn = iter_scan_paths_with_status(
+        paths, use_default_excludes=use_default_excludes
+    )
     n_proc = _resolve_workers(workers)
     if n_proc <= 1 or len(files) < 16 or not _can_use_process_pool():
         findings: list[str] = []
         for path in files:
-            findings.extend(scan_path(path, include_private_ips=include_private_ips, root=root))
-        return findings
+            f_hits, u_hits = scan_path_with_status(path, include_private_ips=include_private_ips, root=root)
+            findings.extend(f_hits)
+            unscanned.extend(u_hits)
+        return findings, unscanned, skipped_warn
 
     base_root = ROOT if root is None else root
     n_workers = min(n_proc, len(files))
@@ -686,21 +990,42 @@ def scan_paths(
         loads[best] += sz
 
     tasks = [(b, include_private_ips, str(base_root)) for b in buckets if b]
-    per_index: dict[int, list[str]] = {}
+    per_index: dict[int, tuple[list[str], list[str]]] = {}
     try:
         with ProcessPoolExecutor(max_workers=len(tasks)) as pool:
             for res_list in pool.map(_scan_chunk_worker, tasks):
-                for idx, found in res_list:
-                    per_index[idx] = found
+                for idx, found, unsc in res_list:
+                    per_index[idx] = (found, unsc)
     except (OSError, PermissionError):
         findings = []
         for path in files:
-            findings.extend(scan_path(path, include_private_ips=include_private_ips, root=root))
-        return findings
+            f_hits, u_hits = scan_path_with_status(path, include_private_ips=include_private_ips, root=root)
+            findings.extend(f_hits)
+            unscanned.extend(u_hits)
+        return findings, unscanned, skipped_warn
 
     findings = []
     for idx in sorted(per_index):
-        findings.extend(per_index[idx])
+        findings.extend(per_index[idx][0])
+        unscanned.extend(per_index[idx][1])
+    return findings, unscanned, skipped_warn
+
+
+def scan_paths(
+    paths: Iterable[Path],
+    *,
+    include_private_ips: bool = False,
+    root: Path | None = None,
+    workers: int = 1,
+    use_default_excludes: bool = True,
+) -> list[str]:
+    findings, _, _ = scan_paths_with_status(
+        paths,
+        include_private_ips=include_private_ips,
+        root=root,
+        workers=workers,
+        use_default_excludes=use_default_excludes,
+    )
     return findings
 
 
@@ -722,17 +1047,40 @@ def main() -> int:
         default=0,
         help="Number of worker processes (0=auto CPU count for >=16 files, 1=single-process).",
     )
+    parser.add_argument(
+        "--no-default-excludes",
+        action="store_true",
+        help="Disable default exclusions (.git, node_modules, .venv, target, dist, build).",
+    )
     args = parser.parse_args()
 
     root = args.root.resolve() if args.root is not None else ROOT
     workers = _resolve_workers(args.workers)
     paths = [Path(item).resolve() for item in args.paths] if args.paths else default_targets(root)
-    findings = scan_paths(paths, include_private_ips=args.include_private_ips, root=root, workers=workers)
+    findings, unscanned, skipped_warn = scan_paths_with_status(
+        paths,
+        include_private_ips=args.include_private_ips,
+        root=root,
+        workers=workers,
+        use_default_excludes=not args.no_default_excludes,
+    )
 
+    if skipped_warn:
+        summary = ", ".join(f"{k}={v}" for k, v in sorted(skipped_warn.items()))
+        print(
+            f"NOTE: skipped default-excluded dir(s): {summary} (pass --no-default-excludes to scan them)",
+            file=sys.stderr,
+        )
     if findings:
         for finding in findings:
             print(f"FAIL {finding}")
+        for u in unscanned:
+            print(f"UNSCANNED {u}", file=sys.stderr)
         return 1
+    if unscanned:
+        for u in unscanned:
+            print(f"UNSCANNED {u}", file=sys.stderr)
+        return 2
     print("OK: no secret literals detected.")
     return 0
 
