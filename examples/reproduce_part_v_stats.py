@@ -106,7 +106,7 @@ def verify_all(metrics_path: Path | None = None) -> dict[str, Any]:
     capa3_item = dict(next(m for m in spec_data["migrations"] if m["id"] == "capa3_rust_fastscan"))
     prior_rule = (capa3_item.get("thresholds") or {}).get("prior_rule_part_v")
     if isinstance(prior_rule, dict):
-        capa3_item["thresholds"] = {"require_exact_parity": True, **prior_rule}
+        capa3_item["thresholds"] = {"require_exact_parity": True, "rule_version": "legacy_part_v", **prior_rule}
     watch_verdict = al._eval_capa3(capa3_item, [synthetic_ledger_row], eval_now)
 
     exp = run3["published_expectations"]

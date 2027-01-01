@@ -286,7 +286,11 @@ _GUARD_MODULES_CACHE: tuple[Any, Any] | None = None
 
 
 def _load_secret_guard():
-    """Lazily load sibling Brooks-layer guards (scan_secret_literals + redaction_primitives)."""
+    """Lazily load sibling Brooks-layer guards (scan_secret_literals + redaction_primitives).
+
+    Only caches when BOTH guards loaded successfully so a transient import failure can
+    never permanently disable full secret scanning for the remainder of the process.
+    """
     global _GUARD_MODULES_CACHE
     if _GUARD_MODULES_CACHE is not None:
         return _GUARD_MODULES_CACHE
@@ -305,8 +309,9 @@ def _load_secret_guard():
         redact_fn = redact_strict
     except Exception:
         redact_fn = None
-    _GUARD_MODULES_CACHE = (scan_fn, redact_fn)
-    return _GUARD_MODULES_CACHE
+    if scan_fn is not None and redact_fn is not None:
+        _GUARD_MODULES_CACHE = (scan_fn, redact_fn)
+    return scan_fn, redact_fn
 
 
 _FALLBACK_SECRET_RE = re.compile(

@@ -191,7 +191,7 @@ def main() -> int:
         spec_v34 = json.loads((REPO_ROOT / "specs" / "migrations-watch.json").read_text(encoding="utf-8"))
         for mig in spec_v34.get("migrations", []):
             if mig.get("id") == "capa3_rust_fastscan" and isinstance((mig.get("thresholds") or {}).get("prior_rule_part_v"), dict):
-                mig["thresholds"] = {"require_exact_parity": True, **mig["thresholds"]["prior_rule_part_v"]}
+                mig["thresholds"] = {"require_exact_parity": True, "rule_version": "legacy_part_v", **mig["thresholds"]["prior_rule_part_v"]}
         spec_v34_path = ledger.parent / "migrations-watch-v34-historical.json"
         spec_v34_path.write_text(json.dumps(spec_v34, ensure_ascii=False, indent=2), encoding="utf-8")
         watch = al.evaluate_migrations_watch(watch_spec_path=spec_v34_path, ledger_path=ledger, quota_snapshot=quota_ok, now=now)

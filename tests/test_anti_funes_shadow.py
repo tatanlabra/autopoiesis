@@ -654,3 +654,39 @@ def test_d1_growth_counts_subject_tokens_linearly_not_quadratically(tmp_path: Pa
     # Strictly linear (1 call per candidate; quadratic O(N^2) would be 210 vs 820)
     assert c20 == 20, f"Expected 20 _subject_tokens calls for N=20, got {c20}"
     assert c40 == 40, f"Expected 40 _subject_tokens calls for N=40, got {c40}"
+
+
+def test_secret_guard_cache_does_not_poison_after_transient_import_failure(tmp_path: Path, monkeypatch) -> None:
+    """Codex R5 [ALTO]: transient ImportError loading scan_secret_literals must NOT permanently poison cache."""
+    import builtins
+    import sys
+
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import anti_funes_shadow as afs
+
+    orig_cache = afs._GUARD_MODULES_CACHE
+    orig_import = builtins.__import__
+    fail_once = [True]
+
+    def flaky_import(name, *args, **kwargs):
+        if name == "scan_secret_literals" and fail_once[0]:
+            fail_once[0] = False
+            raise ImportError("simulated transient failure")
+        return orig_import(name, *args, **kwargs)
+
+    try:
+        afs._GUARD_MODULES_CACHE = None
+        monkeypatch.setattr(builtins, "__import__", flaky_import)
+        monkeypatch.delitem(sys.modules, "scan_secret_literals", raising=False)
+        # First call fails to import scan_secret_literals -> must NOT cache None
+        scan_fn1, _ = afs._load_secret_guard()
+        assert scan_fn1 is None
+        assert afs._GUARD_MODULES_CACHE is None
+        # Second call recovers full scanner and detects synthetic private IP
+        syn_ip = ".".join(["10", "42", "0", "99"])
+        hits = afs._scan_fields_for_secrets(f"Host interno {syn_ip} en prueba")
+        assert hits, "Full scanner must recover after transient import failure"
+        assert afs._GUARD_MODULES_CACHE is not None
+    finally:
+        afs._GUARD_MODULES_CACHE = orig_cache

@@ -444,9 +444,16 @@ def _eval_capa3(item: dict[str, Any], records: list[dict[str, Any]], now: dateti
     if not latest_any.get("host_idle"):
         return {"state": "inconclusive_host_load", "reason": f"Ultima medicion Capa 3 bajo carga (speedup={speedup}x, IC 95% {ci}); repetir en reposo.", "evidence": evidence}
 
-    if "min_delta_ci95_low_ms_idle" in thr:
-        # Regla 3.1 (2027-01-01): exige proporcion mediana >= min_sp Y limite inferior IC 95% del ahorro >= min_delta_lo.
-        # Si falta delta_median_ci95_ms, el resultado es 'no medido' (review_due), nunca 'healthy'.
+    if str(thr.get("rule_version") or "").strip() != "legacy_part_v":
+        # Regla 3.1 (2027-01-01, por defecto y fail-closed): exige proporcion mediana >= min_sp
+        # Y limite inferior IC 95% del ahorro >= min_delta_lo. Quitar min_delta_ci95_low_ms_idle
+        # del spec NUNCA puede activar en silencio la regla historica sin rule_version="legacy_part_v".
+        if "min_delta_ci95_low_ms_idle" not in thr or not _is_finite_num(thr.get("min_delta_ci95_low_ms_idle")):
+            return {
+                "state": "review_due",
+                "reason": "Capa 3: no medido (falta umbral obligatorio min_delta_ci95_low_ms_idle en spec).",
+                "evidence": evidence,
+            }
         if not _is_valid_ci(delta_ci):
             return {
                 "state": "review_due",
@@ -454,7 +461,7 @@ def _eval_capa3(item: dict[str, Any], records: list[dict[str, Any]], now: dateti
                 "evidence": evidence,
             }
         min_sp = float(thr.get("min_median_speedup_idle", 1.5))
-        min_delta_lo = float(thr.get("min_delta_ci95_low_ms_idle", 1000.0))
+        min_delta_lo = float(thr["min_delta_ci95_low_ms_idle"])
         sp_ok = float(speedup) >= min_sp
         delta_ok = float(delta_ci[0]) >= min_delta_lo
         if sp_ok and delta_ok:
@@ -484,7 +491,7 @@ def _eval_capa3(item: dict[str, Any], records: list[dict[str, Any]], now: dateti
             "evidence": evidence,
         }
 
-    # Regla historica Part V (solo proporcion; conservada para reproduccion historica explicita)
+    # Regla historica Part V (solo cuando se solicita explicitamente rule_version="legacy_part_v")
     rb_below = float(thr.get("rollback_if_speedup_idle_below", 2.0))
     min_sp = float(thr.get("min_median_speedup_idle", 3.0))
     min_ci_lo = float(thr.get("min_ci95_low_speedup_idle", 2.5))

@@ -2,6 +2,15 @@
 
 All notable changes to the public companion `tatanlabra/autopoiesis` (formerly `tatanlabra/penta-agent`) are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- **Anti-Funes secret guard cache fail-safe (`scripts/anti_funes_shadow.py`, proposed `v3.5.1` without moving tag `v3.5.0`):** fixed a regression in `7f1c454` where a transient `ImportError` loading `scan_secret_literals` could cache `(None, None)` in `_GUARD_MODULES_CACHE` and permanently degrade full secret/private-IP scanning for the remainder of the process. Cache now populates only when both guards load cleanly.
+- **Fail-closed Capa 3 rule version (`scripts/autopoiesis_longitudinal.py`):** removing `min_delta_ci95_low_ms_idle` from `specs/migrations-watch.json` no longer silently falls back to the legacy ratio-only rule (`review_due` / unmeasured unless `rule_version: "legacy_part_v"` is explicitly set).
+
+### Changed
+- **Rust Layer 3 longitudinal rule (`specs/migrations-watch.json`, `scripts/autopoiesis_longitudinal.py`) — post-hoc human decision (`2027-01-01`):** following three post-reboot idle benchmark runs where `tools/layer3-fastscan` failed the prior Part V `< 2.0x` rollback threshold (`1.69x`, `1.67x`, `1.70x`), the maintainer decided to retain Rust and replace the ratio-only rule with a joint criterion requiring exact parity, `median_speedup >= 1.5x`, **and** `delta_median_ci95_ms[0] >= 1000 ms` (`healthy` if both hold, `degraded_investigate` if only one holds, `rollback_candidate` if neither holds or parity breaks, `review_due` / unmeasured if `delta_median_ci95_ms` is absent). **Full disclosure:** this threshold change was decided *after* observing the `1.67x–1.70x` results; Rust did **not** pass the prior `>= 2.0x` rule. The prior Part V ratio-only rule is preserved in `prior_rule_part_v` so historical Part V statistics (`examples/reproduce_part_v_stats.py`) remain reproducible, and the published `README.md` retains the v3.5.0 alert until the next authorized release.
+
 ## [3.5.0] - 2027-01-01
 
 ### Added
