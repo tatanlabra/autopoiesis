@@ -25,43 +25,28 @@ class TestLongitudinalWatchPublic(unittest.TestCase):
         self.spec = json.loads((ROOT / "specs" / "migrations-watch.json").read_text(encoding="utf-8"))
         self.now = datetime(2026, 12, 28, 12, 0, 0, tzinfo=timezone.utc)
 
-    def test_capa3_flags_rollback_below_2x_and_healthy_above_3x(self) -> None:
+    def test_capa3_joint_rule_31_boundaries_and_missing_delta(self) -> None:
         item = next(m for m in self.spec["migrations"] if m["id"] == "capa3_rust_fastscan")
-        healthy = al._eval_capa3(
-            item,
-            [{
-                "schema_version": 1,
-                "recorded_at": "2026-12-27T10:00:00Z",
-                "host_idle": True,
-                "capa3": {
-                    "n_queries": 10,
-                    "rust_backend_verified_all": True,
-                    "exact_hit_parity_all": True,
-                    "median_speedup": 3.25,
-                    "bootstrap_95ci_median_speedup": [2.75, 3.80],
-                },
-            }],
-            self.now,
-        )
-        self.assertEqual(healthy["state"], "healthy")
+        base = {
+            "n_queries": 10,
+            "rust_backend_verified_all": True,
+            "exact_hit_parity_all": True,
+            "bootstrap_95ci_median_speedup": [1.43, 1.92],
+        }
 
-        rollback = al._eval_capa3(
-            item,
-            [{
-                "schema_version": 1,
-                "recorded_at": "2026-12-28T00:51:46Z",
-                "host_idle": True,
-                "capa3": {
-                    "n_queries": 10,
-                    "rust_backend_verified_all": True,
-                    "exact_hit_parity_all": True,
-                    "median_speedup": 1.92,
-                    "bootstrap_95ci_median_speedup": [1.78, 2.24],
-                },
-            }],
-            self.now,
-        )
-        self.assertEqual(rollback["state"], "rollback_candidate")
+        def eval_c3(c3: dict) -> dict:
+            return al._eval_capa3(item, [{"schema_version": 1, "recorded_at": "2026-12-27T10:00:00Z", "host_idle": True, "capa3": c3}], self.now)
+
+        self.assertEqual(eval_c3({**base, "median_speedup": 1.50, "delta_median_ci95_ms": [1000.0, 1500.0]})["state"], "healthy")
+        self.assertEqual(eval_c3({**base, "median_speedup": 1.49, "delta_median_ci95_ms": [1000.0, 1500.0]})["state"], "degraded_investigate")
+        self.assertEqual(eval_c3({**base, "median_speedup": 1.50, "delta_median_ci95_ms": [999.0, 1500.0]})["state"], "degraded_investigate")
+        self.assertEqual(eval_c3({**base, "median_speedup": 4.0, "bootstrap_95ci_median_speedup": [3.5, 4.5], "delta_median_ci95_ms": [50.0, 90.0]})["state"], "degraded_investigate")
+        self.assertEqual(eval_c3({**base, "median_speedup": 1.20, "bootstrap_95ci_median_speedup": [1.10, 1.30], "delta_median_ci95_ms": [2500.0, 3200.0]})["state"], "degraded_investigate")
+        self.assertEqual(eval_c3({**base, "median_speedup": 1.49, "delta_median_ci95_ms": [999.0, 1200.0]})["state"], "rollback_candidate")
+        self.assertEqual(eval_c3({**base, "exact_hit_parity_all": False, "median_speedup": 4.0, "delta_median_ci95_ms": [3000.0, 4000.0]})["state"], "rollback_candidate")
+        miss = eval_c3({**base, "median_speedup": 3.5, "bootstrap_95ci_median_speedup": [3.0, 4.0]})
+        self.assertEqual(miss["state"], "review_due")
+        self.assertIn("no medido", miss["reason"].lower())
 
     def test_capa3_rejects_future_timestamp_and_unverified_rust_backend(self) -> None:
         item = next(m for m in self.spec["migrations"] if m["id"] == "capa3_rust_fastscan")

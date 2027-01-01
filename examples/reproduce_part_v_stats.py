@@ -100,9 +100,13 @@ def verify_all(metrics_path: Path | None = None) -> dict[str, Any]:
     }
     watch_spec = REPO_ROOT / "specs" / "migrations-watch.json"
     eval_now = datetime(2026, 12, 28, 12, 0, 0, tzinfo=timezone.utc)
-    # Evaluate using the real longitudinal evaluator
+    # Evaluate using the real longitudinal evaluator with the historical Part V (2026-12-28)
+    # ratio-only thresholds preserved in prior_rule_part_v (before the 2027-01-01 human rule 3.1 change).
     spec_data = json.loads(watch_spec.read_text(encoding="utf-8"))
-    capa3_item = next(m for m in spec_data["migrations"] if m["id"] == "capa3_rust_fastscan")
+    capa3_item = dict(next(m for m in spec_data["migrations"] if m["id"] == "capa3_rust_fastscan"))
+    prior_rule = (capa3_item.get("thresholds") or {}).get("prior_rule_part_v")
+    if isinstance(prior_rule, dict):
+        capa3_item["thresholds"] = {"require_exact_parity": True, **prior_rule}
     watch_verdict = al._eval_capa3(capa3_item, [synthetic_ledger_row], eval_now)
 
     exp = run3["published_expectations"]

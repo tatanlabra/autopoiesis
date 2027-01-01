@@ -187,7 +187,14 @@ def main() -> int:
             ledger_path=ledger,
             quota_snapshot=quota_ok,
         )
-        watch = al.evaluate_migrations_watch(ledger_path=ledger, quota_snapshot=quota_ok, now=now)
+        # Historical v3.4 (2026-12-30) snapshot uses the pre-2027-01-01 Part V ratio-only rule for Capa 3
+        spec_v34 = json.loads((REPO_ROOT / "specs" / "migrations-watch.json").read_text(encoding="utf-8"))
+        for mig in spec_v34.get("migrations", []):
+            if mig.get("id") == "capa3_rust_fastscan" and isinstance((mig.get("thresholds") or {}).get("prior_rule_part_v"), dict):
+                mig["thresholds"] = {"require_exact_parity": True, **mig["thresholds"]["prior_rule_part_v"]}
+        spec_v34_path = ledger.parent / "migrations-watch-v34-historical.json"
+        spec_v34_path.write_text(json.dumps(spec_v34, ensure_ascii=False, indent=2), encoding="utf-8")
+        watch = al.evaluate_migrations_watch(watch_spec_path=spec_v34_path, ledger_path=ledger, quota_snapshot=quota_ok, now=now)
         assert watch["counts"] == {"healthy": 9, "rollback_candidate": 1}
         print(
             f"[5/5] Longitudinal Migration Watch: 9/10 healthy, 1 rollback_candidate "

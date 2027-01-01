@@ -411,6 +411,8 @@ def _eval_capa3(item: dict[str, Any], records: list[dict[str, Any]], now: dateti
     backend_ok = c3.get("rust_backend_verified_all") is True
     speedup = c3.get("median_speedup")
     ci = c3.get("bootstrap_95ci_median_speedup")
+    delta_med = c3.get("delta_median_ms")
+    delta_ci = c3.get("delta_median_ci95_ms")
     py_med = c3.get("py_median_ms")
     rs_med = c3.get("rust_median_ms")
     evidence = {
@@ -424,6 +426,8 @@ def _eval_capa3(item: dict[str, Any], records: list[dict[str, Any]], now: dateti
         "py_median_ci95_ms": c3.get("py_median_ci95_ms"),
         "rust_median_ms": rs_med,
         "rust_median_ci95_ms": c3.get("rust_median_ci95_ms"),
+        "delta_median_ms": delta_med,
+        "delta_median_ci95_ms": delta_ci,
         "median_speedup": speedup,
         "bootstrap_95ci_median_speedup": ci,
         "wins_rust_faster": c3.get("wins_rust_faster"),
@@ -440,6 +444,47 @@ def _eval_capa3(item: dict[str, Any], records: list[dict[str, Any]], now: dateti
     if not latest_any.get("host_idle"):
         return {"state": "inconclusive_host_load", "reason": f"Ultima medicion Capa 3 bajo carga (speedup={speedup}x, IC 95% {ci}); repetir en reposo.", "evidence": evidence}
 
+    if "min_delta_ci95_low_ms_idle" in thr:
+        # Regla 3.1 (2027-01-01): exige proporcion mediana >= min_sp Y limite inferior IC 95% del ahorro >= min_delta_lo.
+        # Si falta delta_median_ci95_ms, el resultado es 'no medido' (review_due), nunca 'healthy'.
+        if not _is_valid_ci(delta_ci):
+            return {
+                "state": "review_due",
+                "reason": "Capa 3: no medido (falta delta_median_ci95_ms valido para evaluar ahorro absoluto).",
+                "evidence": evidence,
+            }
+        min_sp = float(thr.get("min_median_speedup_idle", 1.5))
+        min_delta_lo = float(thr.get("min_delta_ci95_low_ms_idle", 1000.0))
+        sp_ok = float(speedup) >= min_sp
+        delta_ok = float(delta_ci[0]) >= min_delta_lo
+        if sp_ok and delta_ok:
+            return {
+                "state": "healthy",
+                "reason": (
+                    f"Capa 3 en reposo: paridad exacta, backend rust verificado, "
+                    f"speedup={speedup}x (>= {min_sp}x, IC 95% {ci}) y ahorro IC95_lo={delta_ci[0]} ms (>= {min_delta_lo} ms)."
+                ),
+                "evidence": evidence,
+            }
+        if sp_ok or delta_ok:
+            return {
+                "state": "degraded_investigate",
+                "reason": (
+                    f"Capa 3 en alerta (cumple solo 1 de 2): speedup={speedup}x (meta >= {min_sp}x), "
+                    f"ahorro IC95_lo={delta_ci[0]} ms (meta >= {min_delta_lo} ms)."
+                ),
+                "evidence": evidence,
+            }
+        return {
+            "state": "rollback_candidate",
+            "reason": (
+                f"Capa 3 candidata a retiro (no cumple ninguna): speedup={speedup}x (< {min_sp}x) "
+                f"y ahorro IC95_lo={delta_ci[0]} ms (< {min_delta_lo} ms)."
+            ),
+            "evidence": evidence,
+        }
+
+    # Regla historica Part V (solo proporcion; conservada para reproduccion historica explicita)
     rb_below = float(thr.get("rollback_if_speedup_idle_below", 2.0))
     min_sp = float(thr.get("min_median_speedup_idle", 3.0))
     min_ci_lo = float(thr.get("min_ci95_low_speedup_idle", 2.5))

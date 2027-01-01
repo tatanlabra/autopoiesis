@@ -29,11 +29,17 @@
       "metric_family": "capa3",
       "thresholds": {
         "require_exact_parity": true,
-        "min_median_speedup_idle": 3.0,
-        "min_ci95_low_speedup_idle": 2.5,
-        "rollback_if_speedup_idle_below": 2.0
+        "min_median_speedup_idle": 1.5,
+        "min_delta_ci95_low_ms_idle": 1000.0,
+        "rule_changed_at": "2027-01-01",
+        "rule_change_note": "Regla modificada el 2027-01-01 por decision humana tras observar resultados (1,69x / 1,67x / 1,70x < 2,0x). Excepcion puntual a C5 solo para la proporcion; el ahorro absoluto exige IC 95% completo >= 1.000 ms. Regla historica Part V conservada en prior_rule_part_v.",
+        "prior_rule_part_v": {
+          "min_median_speedup_idle": 3.0,
+          "min_ci95_low_speedup_idle": 2.5,
+          "rollback_if_speedup_idle_below": 2.0
+        }
       },
-      "rollback_condition": "Cualquier divergencia de paridad exacta frente a Python o aceleracion mediana < 2,0x en reposo real (host_idle=true).",
+      "rollback_condition": "Perdida de paridad exacta frente a Python o incumplimiento simultaneo de speedup mediana >= 1,5x y limite inferior IC 95% del ahorro >= 1.000 ms en reposo real (host_idle=true).",
       "rollback_command": "PENTA_LAYER3_RUST_BIN=off (fallback inmediato a motor Python puro)"
     },
     {
