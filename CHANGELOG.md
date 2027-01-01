@@ -2,6 +2,18 @@
 
 All notable changes to the public companion `tatanlabra/autopoiesis` (formerly `tatanlabra/penta-agent`) are documented in this file.
 
+## [3.5.0] - Unreleased
+
+### Added
+- **Modular skills (`skills/autopoiesis-{guards,memory,watch}/SKILL.md`)**: standalone skill definitions for adopting guardrails, Anti-Funes bi-temporal memory, and longitudinal watch independently.
+- **v3.5 parity and adversarial regression suite (`tests/test_guards_parity_v35.py`)**: covers multi-encoding secret scanning (UTF-16/UTF-32 with and without BOM, SQLite files, multi-assignment lines), linear-time CLI redaction with escaped quotes, joint structured closeout validation, and nested metadata secret rejection.
+
+### Changed
+- **Security guards (`scripts/redaction_primitives.py`, `scripts/scan_secret_literals.py`, `scripts/session_recall_layer3.py`)**: hardened linear-time redaction for CLI flags (including escaped quotes and glued password flags) and digit/camelCase secret keys, and expanded scanning to multi-assignment lines and BOM-less UTF-16/UTF-32 inputs.
+- **Closeout verification contract (`scripts/closeout_tree_guard.py`, `tests/test_closeout_tree_guard.py`)**: enforces structured `outcome`/`exitCode` jointly with `verification.ref` grammar, fails closed on missing relative files and partial test fractions, and preserves compatibility with saved verification records.
+- **Anti-Funes shadow write gate (`scripts/anti_funes_shadow.py`, `tests/test_anti_funes_shadow.py`)**: recursively scans all record fields (including `session_ids` and nested metadata) before writing, rejects scalar `session_ids` and silent overwrites by `memory_id`, and detects direct subject contradictions.
+- **Bootstrap, demos, and documentation (`scripts/init_workspace.py`, `README.md`, `ARCHITECTURE.md`, `examples/demo_v34_autopoiesis_memory.py`, `assets/demo-v34-terminal.svg`)**: refreshed bootstrap and documentation scope strictly around locally verified guard, shadow-memory, and longitudinal checks.
+
 ## [3.4.3] - 2026-12-30
 
 ### Added
