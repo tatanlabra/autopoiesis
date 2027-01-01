@@ -282,8 +282,14 @@ def init_db(db_path: Path) -> sqlite3.Connection:
     return conn
 
 
+_GUARD_MODULES_CACHE: tuple[Any, Any] | None = None
+
+
 def _load_secret_guard():
     """Lazily load sibling Brooks-layer guards (scan_secret_literals + redaction_primitives)."""
+    global _GUARD_MODULES_CACHE
+    if _GUARD_MODULES_CACHE is not None:
+        return _GUARD_MODULES_CACHE
     scripts_dir = str(Path(__file__).resolve().parent)
     if scripts_dir not in sys.path:
         sys.path.insert(0, scripts_dir)
@@ -299,7 +305,8 @@ def _load_secret_guard():
         redact_fn = redact_strict
     except Exception:
         redact_fn = None
-    return scan_fn, redact_fn
+    _GUARD_MODULES_CACHE = (scan_fn, redact_fn)
+    return _GUARD_MODULES_CACHE
 
 
 _FALLBACK_SECRET_RE = re.compile(
@@ -852,6 +859,11 @@ def ingest_candidates(
         rejected = 0
         rejected_secret = 0
         now_iso = _utc_now_iso()
+
+        if enforce_secret_gate:
+            # Pre-warm guard modules outside per-candidate latency loop so cold module import
+            # does not skew candidate[0] p95_ms_per_candidate.
+            _load_secret_guard()
 
         for cand in candidates:
             t0 = time.perf_counter()
