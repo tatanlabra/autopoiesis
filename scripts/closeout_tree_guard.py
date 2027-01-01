@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import hashlib
 import html
 import json
 import os
@@ -55,6 +56,178 @@ STATUS_ALIASES = {
 }
 
 D2_ID_SAFE = re.compile(r"[^A-Za-z0-9_]")
+# Unified verification.ref contract (P2 / G4):
+# - Standalone --tree requires canonical prefixed passing refs (rejects vacuous prose, #FAIL, #1, bare gate:, nonexistent files).
+# - --from-plan-board adapts typed {kind, ref} pairs from plan-board v2 (preserving saved plans while rejecting failure/vacuous refs).
+_CMD_PASS_RE = re.compile(r"^cmd:.+#0$")
+_TEST_PASS_RE = re.compile(
+    r"^test:.+#(?:0|pass|passed|ok|100%|\d+passed|(?P<num>\d+)/(?P<den>\d+))$",
+    re.IGNORECASE,
+)
+_GATE_PASS_RE = re.compile(
+    r"^gate:[A-Za-z0-9_./:@=\[\]-]+#(?:0|pass|passed|ok|0rojo)$",
+    re.IGNORECASE,
+)
+_FILE_REF_RE = re.compile(
+    r"^file:(?P<path>[^\s@#]+)(?:@(?:sha256:(?P<sha>[0-9a-fA-F]{7,64})|[A-Za-z0-9:_-]+)|#L\d+(?:-L\d+)?)?$"
+)
+_RECEIPT_REF_RE = re.compile(r"^receipt:[^\s]+$")
+_COMMIT_REF_RE = re.compile(r"^commit:[0-9a-fA-F]{7,40}$")
+_HUMAN_OBS_REF_RE = re.compile(r"^(?:human|obs):.+")
+_KNOWN_PREFIX_RE = re.compile(r"^(?:cmd|test|gate|file|receipt|commit|human|obs):", re.IGNORECASE)
+_EXPLICIT_FAIL_RE = re.compile(
+    r"(?i)(?:"
+    r"#(?:fail|failed|error)\b"
+    r"|#[1-9]\d*$"
+    r"|^(?:fail|failed|error)\b"
+    r"|\b(?:status|result)\s*[:=]\s*(?:fail|failed|error)\b"
+    r"|\b[1-9]\d*\s+(?:fail|failed|failures|fallo|fallos|error|errors|errores|pruebas?\s+fallidas?)\b"
+    r"|\b(?:pytest|jest|vitest|npm\s+test|cargo\s+test|node\s+--test)\s+fail(?:ed)?\b"
+    r"|^(?:exit(?:\s+code)?|returncode|rc)\s*[:=]?\s*[1-9]\d*$"
+    r"|^\s*(?:no\s+aprobad[oa]|rechazad[oa]|not\s+approved|rejected)\s*$"
+    r")"
+)
+_PROSE_NOT_PASSED_RE = re.compile(
+    r"(?i)(?:"
+    r"\bno\s+se\s+ejecut[oó]\b"
+    r"|\bsin\s+ejecutar\b|\bsin\s+correr\b|\bnot\s+run\b"
+    r"|\bsigue\s+rojo\b|\ben\s+rojo\b|\bstill\s+failing\b"
+    r"|\bfall[oó]\b|\bfailed\b"
+    r"|^\s*pendiente\b|\bpendiente\s*$"
+    r")"
+)
+_NEGATIVE_CONTRAST_TOKENS = (
+    "exit 0", "exit0", "verde", "restaurac", "mutante", "negativo",
+    "rojo", "rojas", "rojos", "falsific", "correctly rejected", "rejected promotion",
+    "canary", "canario", "defects", "0 fail", "0 fallos", "sin fallos",
+    "fixture", "fixtures", "repro", "corregid", "control negativo", "pasó", "pass", "ok",
+)
+_BARE_EXIT_NONZERO_RE = re.compile(r"(?i)\b(?:exit(?:\s+code)?|returncode|rc)\s*[:=]?\s*[1-9]\d*\b")
+_ANY_FRACTION_RE = re.compile(r"(?<![/\d])(\d+)/(\d+)(?![/\d])")
+_VACUOUS_REF_RE = re.compile(
+    r"(?i)^(?:confia(?:\s+en\s+mi)?|trust\s+me|creeme|listo|hecho|done|todo\s+bien|ya\s+esta|sin\s+evidencia|n/a|none|pendiente|-+)$"
+)
+
+
+def _verify_file_evidence(path_str: str, expected_sha: str | None, *, git_repo: Path | None) -> bool:
+    raw_p = Path(path_str)
+    if raw_p.is_absolute():
+        if not raw_p.is_file():
+            return False
+        target = raw_p
+    elif git_repo is not None:
+        candidate = (git_repo / raw_p).resolve()
+        if not candidate.is_file() or not candidate.is_relative_to(git_repo.resolve()):
+            return False
+        target = candidate
+    else:
+        # G2: Fail-closed on nonexistent relative file even when --git-repo is omitted.
+        if not raw_p.is_file():
+            return False
+        target = raw_p
+    if expected_sha:
+        actual = hashlib.sha256(target.read_bytes()).hexdigest()
+        return actual.startswith(expected_sha.lower())
+    return True
+
+
+def _is_valid_verification_ref(ref: Any, *, git_repo: Path | None = None, verif_obj: dict[str, Any] | None = None) -> bool:
+    # G1 + G3: Enforce explicit structured verification fields (`outcome` / `exitCode`) jointly with `ref`
+    # (passing structured fields NEVER override a failing/partial/invalid ref such as test:suite#FAIL or test:suite#1/5).
+    if isinstance(verif_obj, dict):
+        outcome = verif_obj.get("outcome")
+        exit_code = verif_obj.get("exitCode") if "exitCode" in verif_obj else verif_obj.get("exit_code")
+        if outcome is not None:
+            if str(outcome).strip().lower() != "pass":
+                return False
+        if exit_code is not None:
+            if isinstance(exit_code, bool) or int(exit_code) != 0:
+                return False
+
+    if not isinstance(ref, str):
+        return False
+    clean = ref.strip()
+    if not clean:
+        return False
+    if _EXPLICIT_FAIL_RE.search(clean):
+        # Allow documented negative-control contrast like "rojo 1 fail ... verde 15 passed" or "fixtures rojas exit 1"
+        low_c = clean.lower()
+        if not (any(tok in low_c for tok in ("verde", "passed", "pass", "0 fail", "sin fallos")) and any(tok in low_c for tok in ("rojo", "rojas", "mutante", "negativ", "falsific", "fixture"))):
+            return False
+    if _CMD_PASS_RE.match(clean):
+        body = clean[4:-2].strip()
+        return bool(body) and not _has_failure_verdict(body) and not _VACUOUS_REF_RE.match(body)
+    tm = _TEST_PASS_RE.match(clean)
+    if tm:
+        body = clean[5:].rsplit("#", 1)[0].strip()
+        if not body or _has_failure_verdict(body) or _VACUOUS_REF_RE.match(body):
+            return False
+        if tm.group("num") is not None:
+            return int(tm.group("den")) > 0 and int(tm.group("num")) == int(tm.group("den"))
+        return True
+    if _GATE_PASS_RE.match(clean) or _RECEIPT_REF_RE.match(clean) or _COMMIT_REF_RE.match(clean):
+        return True
+    if _HUMAN_OBS_REF_RE.match(clean):
+        body = clean.split(":", 1)[1].strip()
+        return bool(body) and not _VACUOUS_REF_RE.match(body) and not _has_failure_verdict(body)
+    fm = _FILE_REF_RE.match(clean)
+    if fm:
+        return _verify_file_evidence(fm.group("path"), fm.group("sha"), git_repo=git_repo)
+    return False
+
+
+def _has_failure_verdict(raw_ref: str) -> bool:
+    """Detect failing test/command outcomes while allowing documented negative controls (G1 + G3)."""
+    low = raw_ref.lower()
+    has_neg_control = any(tok in low for tok in ("rojo", "rojas", "rojos", "mutante", "negativ", "falsific", "red fixture", "fixtures rojas", "control negativo", "canary", "canario", "correctly rejected", "rejected promotion", "bad ", "rechazad"))
+    has_pass_contrast = any(tok in low for tok in ("exit 0", "exit0", "verde", "restaurac", "0 fail", "0 fallos", "sin fallos", "100%", "aprobado", "approve", "corregid", " pass", "#pass", "/77 pass"))
+
+    if _EXPLICIT_FAIL_RE.search(raw_ref):
+        if not (has_neg_control and (has_pass_contrast or "passed" in low or "ok" in low)):
+            return True
+    if _PROSE_NOT_PASSED_RE.search(raw_ref):
+        if not (has_neg_control and has_pass_contrast):
+            return True
+    # Reject bare `bash gate.sh exit 1`, `guard.py rc=2`, `exit 1` unless documenting a negative control / contrast pair.
+    if _BARE_EXIT_NONZERO_RE.search(raw_ref):
+        if not (has_neg_control or has_pass_contrast):
+            return True
+    # Reject incomplete pass ratio like `63/65`, `63/65 passed`, `suite plan-board 63/65`
+    # while allowing documented warnings (`350/354 OK (0 fail, 4 warn)`), viewports (`375/900/1200`), huge IDs (>10000), and coverage %.
+    if not any(tok in low for tok in ("0 fail", "0 fallos", "sin fallos", "warn", "aviso", "pre-existing", "baseline", "cobertura", "viewport", "light/dark", "%")):
+        for m in _ANY_FRACTION_RE.finditer(raw_ref):
+            num, den = int(m.group(1)), int(m.group(2))
+            if 0 < den <= 10000 and num < den:
+                if not (has_neg_control and has_pass_contrast):
+                    return True
+    return False
+
+
+def _adapt_plan_board_verification(verif: dict[str, Any]) -> dict[str, Any]:
+    """Translate plan-board {kind, ref, outcome?, exitCode?} into the single canonical closeout_tree_guard contract (P2 + G1/G3)."""
+    kind = str(verif.get("kind") or "").strip().lower()
+    raw_ref = str(verif.get("ref") or "").strip()
+    extra = {k: verif[k] for k in ("outcome", "exitCode", "exit_code") if k in verif}
+    if not raw_ref:
+        return verif
+    # If structured outcome/exitCode is present, preserve it directly without rewriting ref semantics.
+    if extra:
+        return {"kind": kind or "test", "ref": raw_ref, **extra}
+    # Already prefixed: enforce strict canonical grammar directly (never mask #FAIL or #1).
+    if _KNOWN_PREFIX_RE.match(raw_ref):
+        return {"kind": kind or "test", "ref": raw_ref}
+    # Reject explicit failure verdicts or vacuous prose even when typed by plan-board.
+    if _has_failure_verdict(raw_ref) or _VACUOUS_REF_RE.match(raw_ref):
+        return {"kind": kind or "test", "ref": raw_ref}
+    if kind == "test":
+        return {"kind": "test", "ref": f"test:{raw_ref}#PASS"}
+    if kind == "command":
+        return {"kind": "command", "ref": f"cmd:{raw_ref}#0"}
+    if kind == "human":
+        return {"kind": "human", "ref": f"human:{raw_ref}"}
+    if kind == "observation":
+        return {"kind": "observation", "ref": f"obs:{raw_ref}"}
+    return verif
 
 
 def _is_bypassed() -> bool:
@@ -85,7 +258,7 @@ def _normalize_from_plan_board(payload: dict[str, Any]) -> dict[str, Any]:
             "deps": [str(d) for d in (item.get("deps") or [])],
         }
         if isinstance(item.get("verification"), dict):
-            node["verification"] = item["verification"]
+            node["verification"] = _adapt_plan_board_verification(item["verification"])
         if _nonempty(item.get("reason")):
             node["reason"] = str(item["reason"]).strip()
         if _nonempty(item.get("supersededBy")):
@@ -231,6 +404,18 @@ def validate_tree(
                 open_cords.append(nid)
                 counts["open"] += 1
                 node_record["status"] = "open"
+            elif not _is_valid_verification_ref(ref, git_repo=git_repo, verif_obj=verif):
+                issues.append({
+                    "code": "invalid_verification_ref",
+                    "node_id": nid,
+                    "message": (
+                        f"{nid}: verification.ref '{str(ref).strip()}' no cumple gramática verificable "
+                        "(cmd:<cmd>#<exit>, test:<suite>#<res>, gate:<id>[#<res>], file:<ruta>[@<sha256>], receipt:<ruta>, commit:<sha>)"
+                    ),
+                })
+                open_cords.append(nid)
+                counts["open"] += 1
+                node_record["status"] = "open"
             else:
                 counts["verified_green"] += 1
                 node_record["detail"] = str(ref).strip()
@@ -274,6 +459,7 @@ def validate_tree(
 
         normalized_nodes.append(node_record)
 
+    status_by_id = {n["id"]: n["status"] for n in normalized_nodes}
     for nid in node_order:
         for dep in deps_map.get(nid, []):
             if dep not in seen_ids:
@@ -281,6 +467,15 @@ def validate_tree(
                     "code": "unknown_dependency",
                     "node_id": nid,
                     "message": f"{nid}: dependencia inexistente '{dep}'",
+                })
+            elif status_by_id.get(nid) == "verified_green" and status_by_id.get(dep) != "verified_green":
+                issues.append({
+                    "code": "invalid_dependency_state",
+                    "node_id": nid,
+                    "message": (
+                        f"{nid}: nodo [x] verified_green depende de '{dep}' en estado "
+                        f"'{status_by_id.get(dep)}' (solo puede depender de nodos verified_green)"
+                    ),
                 })
 
     for cycle in _detect_cycles(node_order, deps_map):

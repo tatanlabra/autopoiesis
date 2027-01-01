@@ -51,7 +51,7 @@ def test_accepts_all_three_typed_terminal_states_and_emits_zero_open_cords(tmp_p
                     "title": "Implementación verificada",
                     "status": "verified_green",
                     "deps": [],
-                    "verification": {"kind": "test", "ref": "pytest 12/12 OK"},
+                    "verification": {"kind": "test", "ref": "test:pytest#12/12"},
                 },
                 {
                     "id": "B",
@@ -133,8 +133,8 @@ def test_accepts_all_three_typed_terminal_states_and_emits_zero_open_cords(tmp_p
             {
                 "title": "Dup",
                 "nodes": [
-                    {"id": "N1", "title": "Uno", "status": "verified_green", "deps": [], "verification": {"kind": "test", "ref": "ok"}},
-                    {"id": "N1", "title": "Dos", "status": "verified_green", "deps": [], "verification": {"kind": "test", "ref": "ok"}},
+                    {"id": "N1", "title": "Uno", "status": "verified_green", "deps": [], "verification": {"kind": "test", "ref": "test:unit#0"}},
+                    {"id": "N1", "title": "Dos", "status": "verified_green", "deps": [], "verification": {"kind": "test", "ref": "test:unit#0"}},
                 ],
             },
             "duplicate_id",
@@ -144,7 +144,7 @@ def test_accepts_all_three_typed_terminal_states_and_emits_zero_open_cords(tmp_p
             {
                 "title": "MissingDep",
                 "nodes": [
-                    {"id": "N1", "title": "Uno", "status": "verified_green", "deps": ["GHOST"], "verification": {"kind": "test", "ref": "ok"}},
+                    {"id": "N1", "title": "Uno", "status": "verified_green", "deps": ["GHOST"], "verification": {"kind": "test", "ref": "test:unit#0"}},
                 ],
             },
             "unknown_dependency",
@@ -154,7 +154,7 @@ def test_accepts_all_three_typed_terminal_states_and_emits_zero_open_cords(tmp_p
             {
                 "title": "SelfCycle",
                 "nodes": [
-                    {"id": "N1", "title": "Self", "status": "verified_green", "deps": ["N1"], "verification": {"kind": "test", "ref": "ok"}},
+                    {"id": "N1", "title": "Self", "status": "verified_green", "deps": ["N1"], "verification": {"kind": "test", "ref": "test:unit#0"}},
                 ],
             },
             "cycle_detected",
@@ -164,12 +164,53 @@ def test_accepts_all_three_typed_terminal_states_and_emits_zero_open_cords(tmp_p
             {
                 "title": "Cycle",
                 "nodes": [
-                    {"id": "A", "title": "A", "status": "verified_green", "deps": ["C"], "verification": {"kind": "test", "ref": "ok"}},
-                    {"id": "B", "title": "B", "status": "verified_green", "deps": ["A"], "verification": {"kind": "test", "ref": "ok"}},
-                    {"id": "C", "title": "C", "status": "verified_green", "deps": ["B"], "verification": {"kind": "test", "ref": "ok"}},
+                    {"id": "A", "title": "A", "status": "verified_green", "deps": ["C"], "verification": {"kind": "test", "ref": "test:unit#0"}},
+                    {"id": "B", "title": "B", "status": "verified_green", "deps": ["A"], "verification": {"kind": "test", "ref": "test:unit#0"}},
+                    {"id": "C", "title": "C", "status": "verified_green", "deps": ["B"], "verification": {"kind": "test", "ref": "test:unit#0"}},
                 ],
             },
             "cycle_detected",
+        ),
+        (
+            "vacuous_verification_ref_g4",
+            {
+                "title": "VacuousRef",
+                "nodes": [
+                    {"id": "A", "title": "A", "status": "verified_green", "deps": [], "verification": {"kind": "test", "ref": "confia en mi"}},
+                ],
+            },
+            "invalid_verification_ref",
+        ),
+        (
+            "failing_exit_code_in_cmd_ref",
+            {
+                "title": "FailCmdRef",
+                "nodes": [
+                    {"id": "A", "title": "A", "status": "verified_green", "deps": [], "verification": {"kind": "command", "ref": "cmd:false#1"}},
+                ],
+            },
+            "invalid_verification_ref",
+        ),
+        (
+            "failing_test_ref",
+            {
+                "title": "FailTestRef",
+                "nodes": [
+                    {"id": "A", "title": "A", "status": "verified_green", "deps": [], "verification": {"kind": "test", "ref": "test:pytest#FAILED"}},
+                ],
+            },
+            "invalid_verification_ref",
+        ),
+        (
+            "verified_depends_on_deferred_g4",
+            {
+                "title": "BadDepState",
+                "nodes": [
+                    {"id": "A", "title": "Blocked", "status": "deferred_governed", "deps": [], "unblock": "dato externo", "owner": "humano"},
+                    {"id": "B", "title": "Done", "status": "verified_green", "deps": ["A"], "verification": {"kind": "test", "ref": "cmd:pytest -q#0"}},
+                ],
+            },
+            "invalid_dependency_state",
         ),
     ],
 )
@@ -207,7 +248,7 @@ def test_strict_git_rejects_dirty_untracked_and_passes_when_clean(tmp_path: Path
                     "title": "OK",
                     "status": "verified_green",
                     "deps": [],
-                    "verification": {"kind": "test", "ref": "ok"},
+                    "verification": {"kind": "test", "ref": "cmd:pytest -q#0"},
                 }
             ],
         },
@@ -261,7 +302,7 @@ def test_from_plan_board_maps_v2_items_and_rejects_unverified_done(tmp_path: Pat
                         "step": "Paso verificado",
                         "status": "done",
                         "deps": [],
-                        "verification": {"kind": "test", "ref": "pytest OK"},
+                        "verification": {"kind": "test", "ref": "test:pytest#0"},
                     },
                     {
                         "id": "E2",
@@ -304,7 +345,7 @@ def test_d2_and_svg_export_escapes_quotes_unicode_and_forbids_foreign_object(tmp
                     "title": 'Base "limpia" <sin> ruptura',
                     "status": "verified_green",
                     "deps": [],
-                    "verification": {"kind": "command", "ref": "git tag v3.2.1"},
+                    "verification": {"kind": "command", "ref": "cmd:git tag v3.2.1#0"},
                 },
                 {
                     "id": "N2",
@@ -352,7 +393,7 @@ def test_latency_budget_under_150ms_on_25_node_dag(tmp_path: Path) -> None:
             "title": f"Nodo verificado {i}",
             "status": "verified_green",
             "deps": [f"N{i - 1:02d}"] if i > 0 else [],
-            "verification": {"kind": "test", "ref": f"check_{i}"},
+            "verification": {"kind": "test", "ref": f"test:check_{i}#0"},
         }
         for i in range(25)
     ]
