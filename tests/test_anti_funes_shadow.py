@@ -679,7 +679,7 @@ def test_secret_guard_cache_does_not_poison_after_transient_import_failure(tmp_p
         afs._GUARD_MODULES_CACHE = None
         monkeypatch.setattr(builtins, "__import__", flaky_import)
         monkeypatch.delitem(sys.modules, "scan_secret_literals", raising=False)
-        # First call fails to import scan_secret_literals -> must NOT cache None
+        # First call fails to import scan_secret_literals -> must NOT cache None and must reject fail-closed
         scan_fn1, _ = afs._load_secret_guard()
         assert scan_fn1 is None
         assert afs._GUARD_MODULES_CACHE is None
@@ -687,6 +687,84 @@ def test_secret_guard_cache_does_not_poison_after_transient_import_failure(tmp_p
         syn_ip = ".".join(["10", "42", "0", "99"])
         hits = afs._scan_fields_for_secrets(f"Host interno {syn_ip} en prueba")
         assert hits, "Full scanner must recover after transient import failure"
+        assert "secret_scanner_unavailable" not in hits
         assert afs._GUARD_MODULES_CACHE is not None
     finally:
         afs._GUARD_MODULES_CACHE = orig_cache
+
+
+def test_secret_scanner_permanent_failure_rejects_writes_fail_closed(tmp_path: Path, monkeypatch):
+    """A2: when scan_secret_literals permanently fails to load, ALL writes reject fail-closed with explicit reason."""
+    import builtins
+    import sys
+
+    if str(ROOT / "scripts") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts"))
+    import anti_funes_shadow as afs
+
+    orig_cache = afs._GUARD_MODULES_CACHE
+    orig_import = builtins.__import__
+
+    def always_fail_import(name, *args, **kwargs):
+        if name == "scan_secret_literals":
+            raise ImportError("simulated permanent scanner outage")
+        return orig_import(name, *args, **kwargs)
+
+    db = tmp_path / "fail_closed.sqlite"
+    syn_ip = ".".join(["10", "42", "0", "99"])
+    cand = {
+        "memory_id": "mem-a2-perm-1",
+        "kind": "invariant",
+        "title": "Regla red interna",
+        "text": f"No usar host {syn_ip} sin autorizacion explicita",
+        "source_ref": "docs/reglas.md:10",
+        "discard_condition": "Cuando cambie la arquitectura de red",
+    }
+
+    try:
+        afs._GUARD_MODULES_CACHE = None
+        monkeypatch.setattr(builtins, "__import__", always_fail_import)
+        monkeypatch.delitem(sys.modules, "scan_secret_literals", raising=False)
+
+        # 1. Direct scanner returns explicit unavailability reason (never [])
+        assert afs._scan_fields_for_secrets(cand["text"]) == ["secret_scanner_unavailable"]
+
+        # 2. Ingest rejects fail-closed with explicit reason, even with redact_and_store=True
+        for redact_flag in (False, True):
+            report = afs.ingest_candidates(db, [cand], redact_and_store=redact_flag)
+            assert report["admitted"] == 0
+            assert report["rejected"] == 1
+            assert report["decisions"][0]["reason"] == "secret_scanner_unavailable"
+            assert "secret_scanner_unavailable" in report["decisions"][0]["secret_findings"]
+
+        # 3. Alias write also rejects fail-closed with explicit reason
+        try:
+            afs.add_project_alias(db, "mi-alias", "destino-limpio")
+            raise AssertionError("add_project_alias must reject when scanner is unavailable")
+        except ValueError as exc:
+            assert "secret_scanner_unavailable" in str(exc)
+
+        # 4. Zero rows persisted in SQLite
+        conn = afs.init_db(db)
+        try:
+            count = conn.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
+            assert count == 0
+        finally:
+            conn.close()
+    finally:
+        afs._GUARD_MODULES_CACHE = orig_cache
+
+    # 5. Normal load after restoration: admits clean candidate and still rejects private IP
+    clean_cand = {
+        "memory_id": "mem-a2-clean-1",
+        "kind": "invariant",
+        "title": "Regla limpia normal",
+        "text": "Usar siempre pruebas falsables rojo antes de verde en validadores",
+        "source_ref": "docs/reglas.md:20",
+        "discard_condition": "Cuando cambie la politica de pruebas",
+    }
+    rep_clean = afs.ingest_candidates(db, [clean_cand])
+    assert rep_clean["admitted"] == 1
+    rep_ip = afs.ingest_candidates(db, [cand])
+    assert rep_ip["admitted"] == 0
+    assert rep_ip["decisions"][0]["reason"] == "secret_literal_detected"

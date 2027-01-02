@@ -415,12 +415,10 @@ def _scan_fields_for_secrets(*values: Any) -> list[str]:
     blob = "\n".join(str(v or "") for v in values if str(v or "").strip())
     if not blob:
         return []
-    if scan_fn is not None:
-        raw_hits = scan_fn(Path("memory_candidate.txt"), blob, include_private_ips=True)
-        return [h.split(":", 2)[-1].strip() if ":" in h else h for h in raw_hits]
-    if _FALLBACK_SECRET_RE.search(blob):
-        return ["fallback_secret_literal_detected"]
-    return []
+    if scan_fn is None:
+        return ["secret_scanner_unavailable"]
+    raw_hits = scan_fn(Path("memory_candidate.txt"), blob, include_private_ips=True)
+    return [h.split(":", 2)[-1].strip() if ":" in h else h for h in raw_hits]
 
 
 def _check_and_optionally_redact(
@@ -430,21 +428,21 @@ def _check_and_optionally_redact(
     extra_fields: tuple[Any, ...] = (),
     redact_and_store: bool = False,
 ) -> tuple[str, str, list[str], bool]:
-    """Fail-closed guard for memory writes (M7). Checks title, text, and all metadata fields."""
-    _, redact_fn = _load_secret_guard()
+    """Fail-closed guard for memory writes (M7). Rejects if scan_secret_literals or redactor cannot load."""
+    scan_fn, redact_fn = _load_secret_guard()
+    if scan_fn is None:
+        return title, text, ["secret_scanner_unavailable"], False
 
     findings = _scan_fields_for_secrets(title, text, *extra_fields)
     if not findings:
         return title, text, [], False
     if not redact_and_store or _scan_fields_for_secrets(*extra_fields):
         return title, text, findings, False
+    if redact_fn is None:
+        return title, text, ["secret_redactor_unavailable"], False
 
-    if redact_fn is not None:
-        r_title = redact_fn(title)
-        r_text = redact_fn(text)
-    else:
-        r_title = _FALLBACK_SECRET_RE.sub("[REDACTED]", title)
-        r_text = _FALLBACK_SECRET_RE.sub("[REDACTED]", text)
+    r_title = redact_fn(title)
+    r_text = redact_fn(text)
     post_findings = _scan_fields_for_secrets(r_title, r_text, *extra_fields)
     return r_title, r_text, post_findings, True
 
@@ -456,7 +454,8 @@ def add_project_alias(db_path: Path, alias: str, target: str) -> dict[str, Any]:
         raise ValueError("alias and target must be non-empty")
     sec_hits = _scan_fields_for_secrets(alias, target)
     if sec_hits:
-        raise ValueError(f"secret_literal_detected in alias: {sec_hits}")
+        tag = "secret_scanner_unavailable" if "secret_scanner_unavailable" in sec_hits else "secret_literal_detected"
+        raise ValueError(f"{tag} in alias: {sec_hits}")
     conn = init_db(db_path)
     try:
         now = _utc_now_iso()
@@ -896,7 +895,11 @@ def ingest_candidates(
                     decisions.append({
                         "memory_id": _sanitize_title(mid)[:64] or "rejected",
                         "decision": "REJECT",
-                        "reason": "secret_literal_detected",
+                        "reason": (
+                            "secret_scanner_unavailable"
+                            if "secret_scanner_unavailable" in sec_hits or "secret_redactor_unavailable" in sec_hits
+                            else "secret_literal_detected"
+                        ),
                         "secret_findings": sec_hits,
                         "eigen_status": "staging_only",
                         "amac_score": 0.0,
@@ -1270,7 +1273,8 @@ def correct_fact_tx(
     """Corrección retroactiva en tiempo de transacción: expira la versión errónea y crea nueva sin DELETE."""
     sec_hits = _scan_fields_for_secrets(new_title, new_text)
     if sec_hits:
-        raise ValueError(f"secret_literal_detected in correct_fact_tx: {sec_hits}")
+        tag = "secret_scanner_unavailable" if "secret_scanner_unavailable" in sec_hits else "secret_literal_detected"
+        raise ValueError(f"{tag} in correct_fact_tx: {sec_hits}")
     conn = init_db(db_path)
     try:
         cur = conn.execute(
